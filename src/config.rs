@@ -8,7 +8,7 @@ pub const WHEEL: usize = 3;
 pub const AUTO: usize = 4;
 pub const HOT: usize = 5; // 4 atajos: izquierdo, derecho, desactivar, configurar
 pub const LEFT: usize = 9;
-pub const ACTIONS: usize = 11;
+pub const ACTIONS: usize = 15;
 pub const COUNT: usize = LEFT + 2 * ACTIONS;
 const CTRL: i32 = 2 << 8;
 
@@ -16,8 +16,8 @@ const DEFAULTS: [i32; COUNT] = [
     3, 24, 4, 1, 0,
     CTRL | 0x31, CTRL | 0x32, CTRL | 0x30, CTRL | 0x33,
     // arriba, izq, abajo, der, clic, clic der, doble, arrastrar, rueda+, rueda-, precisión
-    0x57, 0x41, 0x53, 0x44, 0x51, 0x45, 0x52, 0x46, 0x54, 0x47, 0x20,
-    0x49, 0x4A, 0x4B, 0x4C, 0x55, 0x4F, 0x59, 0x48, 0x4E, 0x4D, 0x20,
+    0x57, 0x41, 0x53, 0x44, 0x51, 0x45, 0x52, 0x46, 0x54, 0x47, 0x20, 0x58, 0x5A, 0x43, 0x56,
+    0x49, 0x4A, 0x4B, 0x4C, 0x55, 0x4F, 0x59, 0x48, 0x4E, 0x4D, 0x20, 0x38, 0xBC, 0xBE, 0x50,
 ];
 pub static mut V: [i32; COUNT] = DEFAULTS;
 
@@ -42,7 +42,16 @@ unsafe fn path() -> W {
     w.s("\\VelinMouse.ini");
     w
 }
-fn key(i: usize) -> W { let mut k = W::new("k"); k.num(i as i32); k }
+// Las acciones nuevas van al final (k31+) para conservar configuraciones anteriores.
+fn key(mut i: usize) -> W {
+    if i >= LEFT {
+        let (side, a) = ((i - LEFT) / ACTIONS, (i - LEFT) % ACTIONS);
+        i = if a < 11 { LEFT + side * 11 + a } else { 31 + side * 4 + a - 11 };
+    }
+    let mut k = W::new("k");
+    k.num(i as i32);
+    k
+}
 
 /// Devuelve true en la primera ejecución.
 pub unsafe fn load() -> bool {
@@ -52,6 +61,7 @@ pub unsafe fn load() -> bool {
         V[i] = if i < AUTO { v.clamp(range(i).0, range(i).1) } else { v & 0xFFF };
     }
     V[AUTO] = autostart(None) as i32;
+    if V[AUTO] != 0 { autostart(Some(true)); } // actualiza la ruta si se movió el .exe
     GetFileAttributesW(f.p()) == u32::MAX
 }
 pub unsafe fn save() {

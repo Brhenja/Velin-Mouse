@@ -18,6 +18,11 @@ Control del mouse con el teclado, a una mano, para Windows. Rust + Win32, sin de
 | Doble clic / arrastrar (alternar) | R / F | Y / H |
 | Rueda arriba / abajo | T / G | N / M |
 | Precisión (mantener) | Espacio | Espacio |
+| Clic central | X | 8 |
+| Rueda izquierda / derecha (Vista+) | Z / C | , / . |
+| Salto por mitades | V | P |
+
+**Salto:** pulse la tecla y use las direcciones para quedarse cada vez con una mitad de la pantalla. Un clic o la misma tecla lo termina.
 
 Mantener la tecla de clic y mover también arrastra.
 

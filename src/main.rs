@@ -11,6 +11,7 @@ use config::*;
 use ffi::*;
 
 static mut WIN: H = 0;
+static mut TIP: H = 0; // indicador junto al cursor
 static mut TASKBAR: u32 = 0;
 static mut LAST: usize = 1; // último modo usado
 const SHOW: u32 = 0x8001;
@@ -32,7 +33,7 @@ unsafe fn hotkeys(on: bool) {
 }
 
 unsafe fn tray(op: u32) {
-    let mut t = Tray { size: core::mem::size_of::<Tray>() as u32, hwnd: WIN, id: 1, flags: 7, msg: TRAY, icon: LoadIconW(0, 32512), tip: [0; 64] };
+    let mut t = Tray { size: core::mem::size_of::<Tray>() as u32, hwnd: WIN, id: 1, flags: 7, msg: TRAY, icon: LoadIconW(GetModuleHandleW(core::ptr::null()), 2 + mouse::MODE), tip: [0; 64] };
     let tip = W::new(["Velin Mouse: desactivado", "Velin Mouse: modo izquierdo", "Velin Mouse: modo derecho"][mouse::MODE]);
     t.tip[..tip.n].copy_from_slice(&tip.b[..tip.n]);
     Shell_NotifyIconW(op, &t);
@@ -43,6 +44,14 @@ unsafe fn mode(m: usize) {
     mouse::set_mode(m);
     KillTimer(WIN, 1);
     tray(1);
+    if m != 0 {
+        SendMessageW(TIP, 0x170, LoadIconW(GetModuleHandleW(core::ptr::null()), 2 + m) as usize, 0);
+        SetTimer(WIN, 2, 30, 0);
+        ShowWindow(TIP, 8);
+    } else {
+        KillTimer(WIN, 2);
+        ShowWindow(TIP, 0);
+    }
     InvalidateRect(WIN, 0, 0);
 }
 
@@ -58,7 +67,12 @@ unsafe fn show() {
 unsafe extern "system" fn wndproc(h: H, m: u32, w: usize, l: isize) -> isize {
     match m {
         0x312 => if w == 3 { show() } else { mode([1, 2, if mouse::MODE == 0 { LAST } else { 0 }][w]) }, // WM_HOTKEY
-        0x113 => mouse::tick(),
+        0x113 => if w == 1 { mouse::tick() } else {
+            let mut p = Point { x: 0, y: 0 };
+            GetCursorPos(&mut p);
+            SetWindowPos(TIP, -1, p.x + 18, p.y + 18, 0, 0, 0x11);
+        },
+        0x2B1 if w == 7 => mouse::set_mode(mouse::MODE), // bloqueo de sesión: suelta todo
         0x10 => { ui::cancel(); ShowWindow(h, 0); } // cerrar = seguir en segundo plano
         0x08 => ui::cancel(), // perdió el foco
         0x0F => ui::paint(h),
@@ -93,7 +107,7 @@ pub unsafe extern "system" fn WinMain(_: H, _: H, _: *const u8, _: i32) -> i32 {
     if aware != 0 { core::mem::transmute::<usize, unsafe extern "system" fn() -> i32>(aware)(); }
 
     let inst = GetModuleHandleW(core::ptr::null());
-    RegisterClassW(&WndClass { style: 0, proc_: wndproc, cls: 0, wnd: 0, inst, icon: LoadIconW(0, 32512), cursor: LoadCursorW(0, 32512), bg: 0, menu: core::ptr::null(), name: class.p() });
+    RegisterClassW(&WndClass { style: 0, proc_: wndproc, cls: 0, wnd: 0, inst, icon: LoadIconW(inst, 1), cursor: LoadCursorW(0, 32512), bg: 0, menu: core::ptr::null(), name: class.p() });
     ui::load_fonts();
     let dc = GetDC(0);
     ui::DPI = GetDeviceCaps(dc, 88);
@@ -102,6 +116,10 @@ pub unsafe extern "system" fn WinMain(_: H, _: H, _: *const u8, _: i32) -> i32 {
     let (x, y) = ((GetSystemMetrics(0) - w) / 2, (GetSystemMetrics(1) - h) / 2);
     // WS_POPUP | WS_SYSMENU: sin marco; Alt+F4 sigue funcionando.
     WIN = CreateWindowExW(0, class.p(), W::new("Velin Mouse").p(), 0x80080000, x, y, w, h, 0, 0, inst, 0);
+    // Ventana pequeña, sin foco y que deja pasar los clics.
+    TIP = CreateWindowExW(0x080800A8, W::new("STATIC").p(), core::ptr::null(), 0x80000003, 0, 0, 32, 32, 0, 0, inst, 0);
+    SetLayeredWindowAttributes(TIP, GetSysColor(15), 230, 3);
+    WTSRegisterSessionNotification(WIN, 0);
     let first = load();
     TASKBAR = RegisterWindowMessageW(W::new("TaskbarCreated").p());
     if SetWindowsHookExW(13, mouse::hook, inst, 0) == 0 { return 1 }

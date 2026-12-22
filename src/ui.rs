@@ -8,8 +8,8 @@ const TEXT: u32 = 0xF0E1C0;
 const PAPER: u32 = 0xE8D9B5;
 const ACCENT: u32 = 0xB98A4F;
 pub const WIDTH: i32 = 520;
-pub const HEIGHT: i32 = 504;
-const ROWS: usize = 11;
+pub const HEIGHT: i32 = 564;
+unsafe fn rows() -> usize { if TAB == 0 { 11 } else { ACTIONS } }
 
 pub static mut TAB: usize = 0;
 static mut ROW: usize = 0;
@@ -36,7 +36,7 @@ fn label(i: usize) -> &'static str {
     const HEAD: [&str; LEFT] = ["Sensibilidad (inicial)", "Velocidad máxima", "Aceleración", "Pasos de rueda",
         "Iniciar con Windows", "Activar mano izquierda", "Activar mano derecha", "Activar / desactivar mouse", "Abrir configuración"];
     const ACT: [&str; ACTIONS] = ["Mover arriba", "Mover a la izquierda", "Mover abajo", "Mover a la derecha", "Clic izquierdo",
-        "Clic derecho", "Doble clic", "Arrastrar / soltar", "Rueda arriba", "Rueda abajo", "Precisión (mantener)"];
+        "Clic derecho", "Doble clic", "Arrastrar / soltar", "Rueda arriba", "Rueda abajo", "Precisión (mantener)", "Clic central", "Rueda izquierda", "Rueda derecha", "Salto por mitades"];
     if i == COUNT { "Restaurar valores predeterminados" }
     else if i > COUNT { "Salir de Velin Mouse" }
     else if i < LEFT { HEAD[i] }
@@ -90,7 +90,8 @@ pub unsafe fn paint(h: H) {
     fill(dc, 0, 0, WIDTH, 68, DARK);
     fill(dc, 0, 68, WIDTH, 3, ACCENT);
     let old_font = SelectObject(dc, title);
-    text(dc, &W::new("Velin Mouse"), 20, 8, 300, 52, TEXT, 0);
+    DrawIconEx(dc, s(18), s(13), LoadIconW(GetModuleHandleW(core::ptr::null()), 1), s(44), s(44), 0, 0, 3);
+    text(dc, &W::new("Velin Mouse"), 72, 8, 300, 52, TEXT, 0);
     SelectObject(dc, body);
     let state = ["Desactivado", "Mano izquierda", "Mano derecha"][mouse::MODE];
     text(dc, &W::new(state), 270, 8, 196, 52, ACCENT, 2);
@@ -107,27 +108,27 @@ pub unsafe fn paint(h: H) {
         fill(dc, x, 80, 160, 30, if on { ACCENT } else { CTL });
         text(dc, &W::new(name), x, 80, 160, 30, if on { DARK } else { TEXT }, 1);
     }
-    for r in 0..ROWS {
-        let (i, y, on) = (item(r), 118 + r as i32 * 30, r == ROW);
+    for r in 0..rows() {
+        let (i, y, on) = (item(r), 118 + r as i32 * 26, r == ROW);
         if on {
-            fill(dc, 16, y, 488, 28, CTL);
-            fill(dc, 16, y, 4, 28, ACCENT);
+            fill(dc, 16, y, 488, 25, CTL);
+            fill(dc, 16, y, 4, 25, ACCENT);
         }
-        text(dc, &W::new(label(i)), 30, y, 300, 28, TEXT, 0);
+        text(dc, &W::new(label(i)), 30, y, 300, 25, TEXT, 0);
         if i < COUNT {
             let box_color = if i == CAPTURE { ACCENT } else { PAPER };
             fill(dc, 346, y + 3, 150, 22, box_color);
             text(dc, &value(i), 346, y + 3, 150, 22, DARK, 1);
         }
     }
-    fill(dc, 0, 454, WIDTH, 50, DARK);
+    fill(dc, 0, 514, WIDTH, 49, DARK);
     let i = item(ROW);
     let hint = if CAPTURE != usize::MAX { "Pulse la tecla nueva  ·  Esc cancela" }
         else if i < AUTO { "Flechas izquierda y derecha: ajustar" }
         else if i < COUNT && i != AUTO { "Enter  cambiar la tecla" }
         else { "Enter  confirmar" };
-    text(dc, &W::new(hint), 16, 456, 488, 22, TEXT, 1);
-    text(dc, &W::new("Arriba y abajo: elegir  ·  Tab: pestaña  ·  Esc: ocultar"), 16, 478, 488, 22, ACCENT, 1);
+    text(dc, &W::new(hint), 16, 516, 488, 22, TEXT, 1);
+    text(dc, &W::new("Arriba y abajo: elegir  ·  Tab: pestaña  ·  Esc: ocultar"), 16, 538, 488, 22, ACCENT, 1);
 
     BitBlt(screen, 0, 0, s(WIDTH), s(HEIGHT), dc, 0, 0, 0x00CC0020);
     SelectObject(dc, old_font);
@@ -150,8 +151,8 @@ pub unsafe fn click(x: i32, y: i32) {
     if y < 68 && x >= 476 { cancel(); ShowWindow(crate::WIN, 0); return }
     if CAPTURE != usize::MAX { return }
     if (80..110).contains(&y) { open(((x - 16) / 164).clamp(0, 2) as usize) }
-    else if (118..448).contains(&y) {
-        ROW = ((y - 118) / 30) as usize;
+    else if (118..118 + rows() as i32 * 26).contains(&y) {
+        ROW = ((y - 118) / 26) as usize;
         let i = item(ROW);
         if i >= AUTO { key(0x0D); } else if x >= 346 { key(if x < 421 { 0x25 } else { 0x27 }); }
         redraw()
@@ -182,8 +183,8 @@ pub unsafe fn key(vk: i32) -> bool {
     }
     match vk {
         0x1B => { ShowWindow(crate::WIN, 0); }
-        0x26 => ROW = (ROW + ROWS - 1) % ROWS,
-        0x28 => ROW = (ROW + 1) % ROWS,
+        0x26 => ROW = (ROW + rows() - 1) % rows(),
+        0x28 => ROW = (ROW + 1) % rows(),
         0x09 => open((TAB + if GetKeyState(0x10) < 0 { 2 } else { 1 }) % 3),
         0x25 | 0x27 if i < AUTO => {
             let (lo, hi) = range(i);

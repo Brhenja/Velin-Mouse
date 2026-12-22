@@ -64,6 +64,11 @@ pub type Hook = unsafe extern "system" fn(i32, usize, isize) -> isize;
 #[link(name = "user32")] extern "system" {
     pub fn GetWindowRect(h: H, r: *mut Rect) -> i32;
     pub fn GetSystemMetrics(i: i32) -> i32;
+    pub fn SendMessageW(h: H, m: u32, w: usize, l: isize) -> isize;
+    pub fn SetWindowPos(h: H, after: H, x: i32, y: i32, w: i32, ht: i32, f: u32) -> i32;
+    pub fn SetLayeredWindowAttributes(h: H, key: u32, a: u8, f: u32) -> i32;
+    pub fn GetSysColor(i: i32) -> u32;
+    pub fn DrawIconEx(dc: H, x: i32, y: i32, i: H, w: i32, h: i32, step: u32, b: H, f: u32) -> i32;
     pub fn BeginPaint(h: H, p: *mut Paint) -> H;
     pub fn EndPaint(h: H, p: *const Paint) -> i32;
     pub fn InvalidateRect(h: H, r: usize, erase: i32) -> i32;
@@ -87,3 +92,4 @@ pub type Hook = unsafe extern "system" fn(i32, usize, isize) -> isize;
     pub fn GetDeviceCaps(dc: H, i: i32) -> i32;
     pub fn BitBlt(d: H, x: i32, y: i32, w: i32, h: i32, s: H, sx: i32, sy: i32, rop: u32) -> i32;
 }
+#[link(name = "wtsapi32")] extern "system" { pub fn WTSRegisterSessionNotification(h: H, f: u32) -> i32; }
