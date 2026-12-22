@@ -1,6 +1,7 @@
 //! Hook de teclado y emulación del ratón.
 use crate::{config::*, ffi::*};
 
+pub const ACT: u32 = 0x8003;
 pub static mut MODE: usize = 0; // 0 apagado, 1 izquierda, 2 derecha
 static mut JUMP: bool = false;
 static mut AREA: Rect = Rect { l: 0, t: 0, r: 0, b: 0 };
@@ -36,35 +37,12 @@ pub unsafe extern "system" fn hook(code: i32, w: usize, l: isize) -> isize {
             if down && HELD & bit != 0 { return 1; } // autorrepetición
             if down && !modified {
                 HELD |= bit;
-                // El temporizador solo corre mientras hay movimiento o rueda.
-                if matches!(a, 4..=7 | 11) { JUMP = false }
-                if bit & MOVING != 0 && !(JUMP && a < 4) { SetTimer(crate::WIN, 1, 15, 0); }
-                match a {
-                    4 => { DRAG = false; button(2) }
-                    5 => button(8),
-                    6 => for f in [2, 4, 2, 4] { button(f) },
-                    7 => { DRAG = !DRAG; button(if DRAG { 2 } else { 4 }) }
-                    11 => button(0x20),
-                    14 => {
-                        JUMP = !JUMP;
-                        let (x, y) = (GetSystemMetrics(76), GetSystemMetrics(77));
-                        AREA = Rect { l: x, t: y, r: x + GetSystemMetrics(78), b: y + GetSystemMetrics(79) };
-                        if JUMP { center() }
-                    }
-                    0..=3 if JUMP => {
-                        let (mx, my) = ((AREA.l + AREA.r) / 2, (AREA.t + AREA.b) / 2);
-                        match a { 0 => AREA.b = my, 1 => AREA.r = mx, 2 => AREA.t = my, _ => AREA.l = mx }
-                        center()
-                    }
-                    _ => {}
-                }
+                PostMessageW(crate::WIN, ACT, a, 1);
                 return 1;
             }
             if !down && HELD & bit != 0 {
                 HELD &= !bit;
-                if a == 4 { button(4) }
-                if a == 5 { button(0x10) }
-                if a == 11 { button(0x40) }
+                PostMessageW(crate::WIN, ACT, a, 0);
                 return 1;
             }
         }
@@ -108,4 +86,38 @@ pub unsafe fn tick() {
     } else {
         WTICKS = 0;
     }
+}
+
+/// Ejecuta la acción de una tecla pulsada o soltada.
+pub unsafe fn act(a: usize, down: bool) {
+    if MODE == 0 { return }
+    if !down {
+        if a == 4 { button(4) }
+        if a == 5 { button(0x10) }
+        if a == 11 { button(0x40) }
+        return;
+    }
+    if matches!(a, 4..=7 | 11) { JUMP = false }
+    if (1 << a) & MOVING != 0 && !(JUMP && a < 4) { SetTimer(crate::WIN, 1, 15, 0); }
+        match a {
+        4 => { DRAG = false; button(2) }
+        5 => button(8),
+        6 => for f in [2, 4, 2, 4] { button(f) },
+        7 => { DRAG = !DRAG; button(if DRAG { 2 } else { 4 }) }
+        11 => button(0x20),
+        14 => {
+            JUMP = !JUMP;
+            let (x, y) = (GetSystemMetrics(76), GetSystemMetrics(77));
+            AREA = Rect { l: x, t: y, r: x + GetSystemMetrics(78), b: y + GetSystemMetrics(79) };
+            if JUMP { center() }
+        }
+        0..=3 if JUMP => {
+            let (mx, my) = ((AREA.l + AREA.r) / 2, (AREA.t + AREA.b) / 2);
+            match a { 0 => AREA.b = my, 1 => AREA.r = mx, 2 => AREA.t = my, _ => AREA.l = mx }
+            center()
+        }
+        _ => {}
+    }
+    // Si la zona del salto ya es mínima, vuelve al movimiento normal.
+    if AREA.r - AREA.l < 16 || AREA.b - AREA.t < 16 { JUMP = false }
 }

@@ -11,6 +11,7 @@ use config::*;
 use ffi::*;
 
 static mut WIN: H = 0;
+static mut HOOK: H = 0;
 static mut TIP: H = 0; // indicador junto al cursor
 static mut TASKBAR: u32 = 0;
 static mut LAST: usize = 1; // último modo usado
@@ -39,13 +40,20 @@ unsafe fn tray(op: u32) {
     Shell_NotifyIconW(op, &t);
 }
 
+unsafe fn hook() {
+    if HOOK != 0 { UnhookWindowsHookEx(HOOK); }
+    HOOK = SetWindowsHookExW(13, mouse::hook, GetModuleHandleW(core::ptr::null()), 0);
+}
+
 unsafe fn mode(m: usize) {
     if m != 0 { LAST = m }
     mouse::set_mode(m);
+    // Windows puede quitar el hook sin avisar: se vuelve a instalar al activar.
+    if m != 0 { hook() }
     KillTimer(WIN, 1);
     tray(1);
     if m != 0 {
-        SendMessageW(TIP, 0x170, LoadIconW(GetModuleHandleW(core::ptr::null()), 2 + m) as usize, 0);
+        InvalidateRect(TIP, 0, 0);
         SetTimer(WIN, 2, 30, 0);
         ShowWindow(TIP, 8);
     } else {
@@ -65,7 +73,12 @@ unsafe fn show() {
 }
 
 unsafe extern "system" fn wndproc(h: H, m: u32, w: usize, l: isize) -> isize {
+    if h == TIP && h != 0 && (m == 0x0F || m == 0x14) {
+        if m == 0x0F { ui::paint_tip(h) }
+        return 1 - (m == 0x0F) as isize;
+    }
     match m {
+        mouse::ACT => mouse::act(w, l != 0),
         0x312 => if w == 3 { show() } else { mode([1, 2, if mouse::MODE == 0 { LAST } else { 0 }][w]) }, // WM_HOTKEY
         0x113 => if w == 1 { mouse::tick() } else {
             let mut p = Point { x: 0, y: 0 };
@@ -117,12 +130,13 @@ pub unsafe extern "system" fn WinMain(_: H, _: H, _: *const u8, _: i32) -> i32 {
     // WS_POPUP | WS_SYSMENU: sin marco; Alt+F4 sigue funcionando.
     WIN = CreateWindowExW(0, class.p(), W::new("Velin Mouse").p(), 0x80080000, x, y, w, h, 0, 0, inst, 0);
     // Ventana pequeña, sin foco y que deja pasar los clics.
-    TIP = CreateWindowExW(0x080800A8, W::new("STATIC").p(), core::ptr::null(), 0x80000003, 0, 0, 32, 32, 0, 0, inst, 0);
-    SetLayeredWindowAttributes(TIP, GetSysColor(15), 230, 3);
+    TIP = CreateWindowExW(0x080800A8, class.p(), core::ptr::null(), 0x80000000, 0, 0, ui::s(22), ui::s(20), 0, 0, inst, 0);
+    SetLayeredWindowAttributes(TIP, 0, 230, 2);
     WTSRegisterSessionNotification(WIN, 0);
     let first = load();
     TASKBAR = RegisterWindowMessageW(W::new("TaskbarCreated").p());
-    if SetWindowsHookExW(13, mouse::hook, inst, 0) == 0 { return 1 }
+    hook();
+    if HOOK == 0 { return 1 }
     tray(0);
     hotkeys(true);
     if first { save(); show() }

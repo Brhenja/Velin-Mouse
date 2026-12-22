@@ -90,8 +90,10 @@ pub unsafe fn paint(h: H) {
     fill(dc, 0, 0, WIDTH, 68, DARK);
     fill(dc, 0, 68, WIDTH, 3, ACCENT);
     let old_font = SelectObject(dc, title);
-    DrawIconEx(dc, s(18), s(13), LoadIconW(GetModuleHandleW(core::ptr::null()), 1), s(44), s(44), 0, 0, 3);
-    text(dc, &W::new("Velin Mouse"), 72, 8, 300, 52, TEXT, 0);
+    // Tamaño exacto del recurso (48 px) para que el pixel art no se deforme.
+    let icon = LoadImageW(GetModuleHandleW(core::ptr::null()), 1, 1, s(48), s(48), 0x8000);
+    DrawIconEx(dc, s(16), s(10), icon, s(48), s(48), 0, 0, 3);
+    text(dc, &W::new("Velin Mouse"), 76, 8, 300, 52, TEXT, 0);
     SelectObject(dc, body);
     let state = ["Desactivado", "Mano izquierda", "Mano derecha"][mouse::MODE];
     text(dc, &W::new(state), 270, 8, 196, 52, ACCENT, 2);
@@ -137,6 +139,21 @@ pub unsafe fn paint(h: H) {
     DeleteObject(body);
     DeleteObject(bmp);
     DeleteDC(dc);
+    EndPaint(h, &ps);
+}
+
+/// Etiqueta junto al cursor: "I" (izquierda) o "D" (derecha).
+pub unsafe fn paint_tip(h: H) {
+    let mut ps: Paint = core::mem::zeroed();
+    let dc = BeginPaint(h, &mut ps);
+    SetBkMode(dc, 1);
+    fill(dc, 0, 0, 22, 20, ACCENT);
+    fill(dc, 1, 1, 20, 18, DARK);
+    let f = font("Velin Sharp", 15, 400);
+    let old = SelectObject(dc, f);
+    text(dc, &W::new(if mouse::MODE == 2 { "D" } else { "I" }), 0, 0, 22, 20, TEXT, 1);
+    SelectObject(dc, old);
+    DeleteObject(f);
     EndPaint(h, &ps);
 }
 
