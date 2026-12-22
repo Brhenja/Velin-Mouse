@@ -1,0 +1,189 @@
+//! Ventana de configuración dibujada con GDI, con la paleta de Velin (medieval).
+use crate::{config::*, ffi::*, hotkeys, mouse};
+
+const DARK: u32 = 0x2A1A0D;
+const BG: u32 = 0x3B2714;
+const CTL: u32 = 0x5A3D22;
+const TEXT: u32 = 0xF0E1C0;
+const PAPER: u32 = 0xE8D9B5;
+const ACCENT: u32 = 0xB98A4F;
+pub const WIDTH: i32 = 520;
+pub const HEIGHT: i32 = 504;
+const ROWS: usize = 11;
+
+pub static mut TAB: usize = 0;
+static mut ROW: usize = 0;
+static mut CAPTURE: usize = usize::MAX;
+pub static mut DPI: i32 = 96;
+
+pub unsafe fn s(v: i32) -> i32 { v * DPI / 96 }
+unsafe fn redraw() { InvalidateRect(crate::WIN, 0, 0); }
+
+fn item(r: usize) -> usize {
+    unsafe {
+        match TAB { 0 if r >= LEFT => COUNT + r - LEFT, 0 => r, t => LEFT + (t - 1) * ACTIONS + r }
+    }
+}
+
+fn label(i: usize) -> &'static str {
+    const HEAD: [&str; LEFT] = ["Sensibilidad (inicial)", "Velocidad máxima", "Aceleración", "Pasos de rueda",
+        "Iniciar con Windows", "Activar mano izquierda", "Activar mano derecha", "Desactivar modo mouse", "Abrir configuración"];
+    const ACT: [&str; ACTIONS] = ["Mover arriba", "Mover a la izquierda", "Mover abajo", "Mover a la derecha", "Clic izquierdo",
+        "Clic derecho", "Doble clic", "Arrastrar / soltar", "Rueda arriba", "Rueda abajo", "Precisión (mantener)"];
+    if i == COUNT { "Restaurar valores predeterminados" }
+    else if i > COUNT { "Salir de Velin Mouse" }
+    else if i < LEFT { HEAD[i] }
+    else { ACT[(i - LEFT) % ACTIONS] }
+}
+
+unsafe fn value(i: usize) -> W {
+    let mut w = W::new("");
+    if i == CAPTURE { w.s("Pulse una tecla…") }
+    else if i < AUTO { w.s("‹  "); w.num(V[i]); w.s("  ›") }
+    else if i == AUTO { w.s(if V[i] != 0 { "Sí" } else { "No" }) }
+    else {
+        let v = V[i];
+        for (bit, m) in [(2, "Ctrl+"), (1, "Alt+"), (4, "Mayús+"), (8, "Win+")] {
+            if v >> 8 & bit != 0 { w.s(m) }
+        }
+        let vk = (v & 0xFF) as u32;
+        let ext = ((0x21..=0x2E).contains(&vk) || vk == 0x6F) as u32;
+        let mut b = [0u16; 32];
+        let n = GetKeyNameTextW((MapVirtualKeyW(vk, 0) << 16 | ext << 24) as i32, b.as_mut_ptr(), 32);
+        for &c in &b[..n as usize] { w.push(c) }
+    }
+    w
+}
+
+fn rgb(c: u32) -> u32 { c.swap_bytes() >> 8 }
+unsafe fn fill(dc: H, x: i32, y: i32, w: i32, h: i32, c: u32) {
+    let b = CreateSolidBrush(rgb(c));
+    FillRect(dc, &Rect { l: s(x), t: s(y), r: s(x + w), b: s(y + h) }, b);
+    DeleteObject(b);
+}
+unsafe fn text(dc: H, t: &W, x: i32, y: i32, w: i32, h: i32, c: u32, align: u32) {
+    SetTextColor(dc, rgb(c));
+    let mut r = Rect { l: s(x), t: s(y), r: s(x + w), b: s(y + h) };
+    DrawTextW(dc, t.p(), t.n as i32, &mut r, align | 0x824); // una línea, centrado vertical
+}
+unsafe fn font(size: i32, weight: i32) -> H {
+    CreateFontW(-s(size), 0, 0, 0, weight, 0, 0, 0, 1, 0, 0, 4, 0, W::new("Palatino Linotype").p())
+}
+
+pub unsafe fn paint(h: H) {
+    let mut ps: Paint = core::mem::zeroed();
+    let screen = BeginPaint(h, &mut ps);
+    let dc = CreateCompatibleDC(screen);
+    let bmp = CreateCompatibleBitmap(screen, s(WIDTH), s(HEIGHT));
+    let old_bmp = SelectObject(dc, bmp);
+    SetBkMode(dc, 1);
+    let (title, body) = (font(30, 700), font(16, 400));
+
+    fill(dc, 0, 0, WIDTH, HEIGHT, BG);
+    fill(dc, 0, 0, WIDTH, 68, DARK);
+    fill(dc, 0, 68, WIDTH, 3, ACCENT);
+    let old_font = SelectObject(dc, title);
+    text(dc, &W::new("Velin Mouse"), 20, 8, 300, 52, TEXT, 0);
+    SelectObject(dc, body);
+    let state = ["● Desactivado", "● Mano izquierda", "● Mano derecha"][mouse::MODE];
+    text(dc, &W::new(state), 300, 8, 200, 52, ACCENT, 2);
+
+    for (t, name) in ["General", "Mano izquierda", "Mano derecha"].iter().enumerate() {
+        let x = 16 + t as i32 * 164;
+        let on = t == TAB;
+        fill(dc, x, 80, 160, 30, if on { ACCENT } else { CTL });
+        text(dc, &W::new(name), x, 80, 160, 30, if on { DARK } else { TEXT }, 1);
+    }
+    for r in 0..ROWS {
+        let (i, y, on) = (item(r), 118 + r as i32 * 30, r == ROW);
+        if on {
+            fill(dc, 16, y, 488, 28, CTL);
+            fill(dc, 16, y, 4, 28, ACCENT);
+        }
+        text(dc, &W::new(label(i)), 30, y, 300, 28, TEXT, 0);
+        if i < COUNT {
+            let box_color = if i == CAPTURE { ACCENT } else { PAPER };
+            fill(dc, 346, y + 3, 150, 22, box_color);
+            text(dc, &value(i), 346, y + 3, 150, 22, DARK, 1);
+        }
+    }
+    fill(dc, 0, 454, WIDTH, 50, DARK);
+    let i = item(ROW);
+    let hint = if CAPTURE != usize::MAX { "Pulse la tecla nueva  ·  Esc cancela" }
+        else if i < AUTO { "← →  ajustar el valor" }
+        else if i < COUNT && i != AUTO { "Enter  cambiar la tecla" }
+        else { "Enter  confirmar" };
+    text(dc, &W::new(hint), 16, 456, 488, 22, TEXT, 1);
+    text(dc, &W::new("↑ ↓  elegir  ·  Tab  cambiar pestaña  ·  Esc  ocultar"), 16, 478, 488, 22, ACCENT, 1);
+
+    BitBlt(screen, 0, 0, s(WIDTH), s(HEIGHT), dc, 0, 0, 0x00CC0020);
+    SelectObject(dc, old_font);
+    SelectObject(dc, old_bmp);
+    DeleteObject(title);
+    DeleteObject(body);
+    DeleteObject(bmp);
+    DeleteDC(dc);
+    EndPaint(h, &ps);
+}
+
+/// Cancela una reasignación a medias y recupera los atajos.
+pub unsafe fn cancel() {
+    if CAPTURE != usize::MAX { CAPTURE = usize::MAX; hotkeys(true); redraw() }
+}
+pub unsafe fn open(tab: usize) { TAB = tab; ROW = 0; redraw() }
+
+pub unsafe fn click(x: i32, y: i32) {
+    let (x, y) = (x * 96 / DPI, y * 96 / DPI);
+    if CAPTURE != usize::MAX { return }
+    if (80..110).contains(&y) { open(((x - 16) / 164).clamp(0, 2) as usize) }
+    else if (118..448).contains(&y) {
+        ROW = ((y - 118) / 30) as usize;
+        let i = item(ROW);
+        if i >= AUTO { key(0x0D); } else if x >= 346 { key(if x < 421 { 0x25 } else { 0x27 }); }
+        redraw()
+    }
+}
+
+/// Devuelve true si la tecla queda consumida.
+pub unsafe fn key(vk: i32) -> bool {
+    let i = item(ROW);
+    if CAPTURE != usize::MAX {
+        if vk != 0x1B {
+            let hot = i < LEFT;
+            if matches!(vk, 0x11 | 0x12 | 0x5B | 0x5C) || (hot && vk == 0x10) { return true }
+            let mut v = vk;
+            if hot {
+                for (k, bit) in [(0x11, 2), (0x12, 1), (0x10, 4), (0x5B, 8), (0x5C, 8)] {
+                    if GetKeyState(k) < 0 { v |= bit << 8 }
+                }
+            }
+            let (a, n) = if hot { (HOT, 4) } else { (i - (i - LEFT) % ACTIONS, ACTIONS) };
+            // Sin modificador, un atajo secuestraría la tecla en todo el sistema.
+            if (hot && v < 0x100) || (a..a + n).any(|j| j != i && V[j] == v) { MessageBeep(0x30); return true }
+            V[i] = v;
+            save();
+        }
+        cancel();
+        return true;
+    }
+    match vk {
+        0x1B => { ShowWindow(crate::WIN, 0); }
+        0x26 => ROW = (ROW + ROWS - 1) % ROWS,
+        0x28 => ROW = (ROW + 1) % ROWS,
+        0x09 => open((TAB + if GetKeyState(0x10) < 0 { 2 } else { 1 }) % 3),
+        0x25 | 0x27 if i < AUTO => {
+            let (lo, hi) = range(i);
+            V[i] = (V[i] + vk - 0x26).clamp(lo, hi);
+            save();
+        }
+        0x0D | 0x20 => {
+            if i == AUTO { V[AUTO] = autostart(Some(V[AUTO] == 0)) as i32 }
+            else if i >= HOT && i < COUNT { CAPTURE = i; hotkeys(false) }
+            else if i == COUNT { reset(); save(); hotkeys(true) }
+            else if i > COUNT { PostQuitMessage(0) }
+        }
+        _ => return false,
+    }
+    redraw();
+    true
+}

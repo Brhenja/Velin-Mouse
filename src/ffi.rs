@@ -15,7 +15,6 @@ pub type Hook = unsafe extern "system" fn(i32, usize, isize) -> isize;
     pub fn GetMessageW(m: *mut Msg, h: H, a: u32, b: u32) -> i32;
     pub fn TranslateMessage(m: *const Msg) -> i32;
     pub fn DispatchMessageW(m: *const Msg) -> isize;
-    pub fn SendMessageW(h: H, m: u32, w: usize, l: isize) -> isize;
     pub fn PostMessageW(h: H, m: u32, w: usize, l: isize) -> i32;
     pub fn FindWindowW(c: *const u16, t: *const u16) -> H;
     pub fn ShowWindow(h: H, c: i32) -> i32;
@@ -60,4 +59,29 @@ pub type Hook = unsafe extern "system" fn(i32, usize, isize) -> isize;
     pub fn RegCloseKey(k: H) -> i32;
 }
 #[link(name = "shell32")] extern "system" { pub fn Shell_NotifyIconW(m: u32, d: *const Tray) -> i32; }
-#[link(name = "gdi32")] extern "system" { pub fn GetStockObject(i: i32) -> H; }
+#[repr(C)] pub struct Rect { pub l: i32, pub t: i32, pub r: i32, pub b: i32 }
+#[repr(C)] pub struct Paint { pub dc: H, pub erase: i32, pub rc: Rect, pub restore: i32, pub inc: i32, pub res: [u8; 32] }
+#[link(name = "user32")] extern "system" {
+    pub fn BeginPaint(h: H, p: *mut Paint) -> H;
+    pub fn EndPaint(h: H, p: *const Paint) -> i32;
+    pub fn InvalidateRect(h: H, r: usize, erase: i32) -> i32;
+    pub fn FillRect(dc: H, r: *const Rect, b: H) -> i32;
+    pub fn DrawTextW(dc: H, t: *const u16, n: i32, r: *mut Rect, f: u32) -> i32;
+    pub fn GetDC(h: H) -> H;
+    pub fn ReleaseDC(h: H, dc: H) -> i32;
+    pub fn AdjustWindowRect(r: *mut Rect, style: u32, menu: i32) -> i32;
+    pub fn LoadCursorW(i: H, n: usize) -> H;
+}
+#[link(name = "gdi32")] extern "system" {
+    pub fn CreateSolidBrush(c: u32) -> H;
+    pub fn CreateFontW(h: i32, w: i32, e: i32, o: i32, weight: i32, i: u32, u: u32, s: u32, cs: u32, op: u32, cp: u32, q: u32, pf: u32, face: *const u16) -> H;
+    pub fn CreateCompatibleDC(dc: H) -> H;
+    pub fn CreateCompatibleBitmap(dc: H, w: i32, h: i32) -> H;
+    pub fn SelectObject(dc: H, o: H) -> H;
+    pub fn DeleteObject(o: H) -> i32;
+    pub fn DeleteDC(dc: H) -> i32;
+    pub fn SetBkMode(dc: H, m: i32) -> i32;
+    pub fn SetTextColor(dc: H, c: u32) -> u32;
+    pub fn GetDeviceCaps(dc: H, i: i32) -> i32;
+    pub fn BitBlt(d: H, x: i32, y: i32, w: i32, h: i32, s: H, sx: i32, sy: i32, rop: u32) -> i32;
+}

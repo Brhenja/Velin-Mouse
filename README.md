@@ -22,8 +22,8 @@ Control del mouse con el teclado, a una mano, para Windows. Rust + Win32, sin de
 Mantener la tecla de clic y mover también arrastra.
 
 ## Configuración
-Flechas arriba/abajo para elegir, izquierda/derecha para ajustar, Enter para cambiar una tecla o activar, Esc para ocultar.
-En el primer inicio se abre sola. La opción *Salir* está al final de la lista.
+Tres pestañas (General, Mano izquierda, Mano derecha), que se cambian con Tab. Flechas arriba/abajo para elegir, izquierda/derecha para ajustar, Enter para cambiar una tecla o activar, Esc para ocultar.
+En el primer inicio se abre sola. La opción *Salir* está al final de la pestaña General.
 Se guarda en `%APPDATA%\VelinMouse.ini`.
 
 ## Compilar

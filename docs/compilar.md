@@ -21,7 +21,7 @@ Resultado: `target/i686-pc-windows-gnu/release/velin-mouse.exe`.
 - El runtime de MinGW debe enlazar con `msvcrt.dll` (no UCRT).
 
 ## Estructura
-`main.rs` (ventana, bandeja, atajos), `mouse.rs` (hook y ratón), `config.rs` (ajustes), `ffi.rs` (Win32).
+`main.rs` (ventana, bandeja, atajos), `ui.rs` (interfaz), `mouse.rs` (hook y ratón), `config.rs` (ajustes), `ffi.rs` (Win32).
 
 ## Pruebas manuales por versión
 Ambos modos, clics, arrastre, rueda, reasignar teclas, reiniciar la app y arranque con Windows.
