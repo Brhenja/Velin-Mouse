@@ -62,6 +62,8 @@ pub type Hook = unsafe extern "system" fn(i32, usize, isize) -> isize;
 #[repr(C)] pub struct Rect { pub l: i32, pub t: i32, pub r: i32, pub b: i32 }
 #[repr(C)] pub struct Paint { pub dc: H, pub erase: i32, pub rc: Rect, pub restore: i32, pub inc: i32, pub res: [u8; 32] }
 #[link(name = "user32")] extern "system" {
+    pub fn GetWindowRect(h: H, r: *mut Rect) -> i32;
+    pub fn GetSystemMetrics(i: i32) -> i32;
     pub fn BeginPaint(h: H, p: *mut Paint) -> H;
     pub fn EndPaint(h: H, p: *const Paint) -> i32;
     pub fn InvalidateRect(h: H, r: usize, erase: i32) -> i32;
@@ -69,7 +71,6 @@ pub type Hook = unsafe extern "system" fn(i32, usize, isize) -> isize;
     pub fn DrawTextW(dc: H, t: *const u16, n: i32, r: *mut Rect, f: u32) -> i32;
     pub fn GetDC(h: H) -> H;
     pub fn ReleaseDC(h: H, dc: H) -> i32;
-    pub fn AdjustWindowRect(r: *mut Rect, style: u32, menu: i32) -> i32;
     pub fn LoadCursorW(i: H, n: usize) -> H;
 }
 #[link(name = "gdi32")] extern "system" {

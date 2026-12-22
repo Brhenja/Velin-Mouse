@@ -36,4 +36,4 @@ Ver [docs/compilar.md](docs/compilar.md).
 
 Licencia MIT.
 
-Fuentes Cinzel y MedievalSharp bajo SIL Open Font License; ver `assets/`.
+Fuentes Cinzel y MedievalSharp bajo SIL Open Font License; ver `assets/`. `title.ttf` es Cinzel Bold recortada; `body.ttf` es un recorte de MedievalSharp renombrado "Velin Sharp", como exige su nombre reservado.

@@ -18,7 +18,7 @@ pub static mut DPI: i32 = 96;
 
 /// Registra las fuentes incrustadas solo para este proceso (Windows 2000 o posterior).
 pub unsafe fn load_fonts() {
-    for f in [&include_bytes!("../assets/Cinzel.ttf")[..], &include_bytes!("../assets/MedievalSharp.ttf")[..]] {
+    for f in [&include_bytes!("../assets/title.ttf")[..], &include_bytes!("../assets/body.ttf")[..]] {
         let mut n = 0;
         AddFontMemResourceEx(f.as_ptr(), f.len() as u32, 0, &mut n);
     }
@@ -84,7 +84,7 @@ pub unsafe fn paint(h: H) {
     let bmp = CreateCompatibleBitmap(screen, s(WIDTH), s(HEIGHT));
     let old_bmp = SelectObject(dc, bmp);
     SetBkMode(dc, 1);
-    let (title, body) = (font("Cinzel", 30, 700), font("MedievalSharp", 16, 400));
+    let (title, body) = (font("Cinzel", 30, 700), font("Velin Sharp", 16, 400));
 
     fill(dc, 0, 0, WIDTH, HEIGHT, BG);
     fill(dc, 0, 0, WIDTH, 68, DARK);
@@ -93,8 +93,14 @@ pub unsafe fn paint(h: H) {
     text(dc, &W::new("Velin Mouse"), 20, 8, 300, 52, TEXT, 0);
     SelectObject(dc, body);
     let state = ["Desactivado", "Mano izquierda", "Mano derecha"][mouse::MODE];
-    text(dc, &W::new(state), 300, 8, 200, 52, ACCENT, 2);
+    text(dc, &W::new(state), 270, 8, 196, 52, ACCENT, 2);
 
+    // Borde y botón de cerrar propios (la ventana no tiene marco de Windows).
+    for (x, y, w, h) in [(0, 0, WIDTH, 1), (0, HEIGHT - 1, WIDTH, 1), (0, 0, 1, HEIGHT), (WIDTH - 1, 0, 1, HEIGHT)] {
+        fill(dc, x, y, w, h, ACCENT);
+    }
+    fill(dc, 480, 19, 28, 28, CTL);
+    text(dc, &W::new("×"), 480, 19, 28, 28, TEXT, 1);
     for (t, name) in ["General", "Mano izquierda", "Mano derecha"].iter().enumerate() {
         let x = 16 + t as i32 * 164;
         let on = t == TAB;
@@ -141,6 +147,7 @@ pub unsafe fn open(tab: usize) { TAB = tab; ROW = 0; redraw() }
 
 pub unsafe fn click(x: i32, y: i32) {
     let (x, y) = (x * 96 / DPI, y * 96 / DPI);
+    if y < 68 && x >= 476 { cancel(); ShowWindow(crate::WIN, 0); return }
     if CAPTURE != usize::MAX { return }
     if (80..110).contains(&y) { open(((x - 16) / 164).clamp(0, 2) as usize) }
     else if (118..448).contains(&y) {

@@ -2,6 +2,7 @@
 use crate::{config::*, ffi::*};
 
 pub static mut MODE: usize = 0; // 0 apagado, 1 izquierda, 2 derecha
+const MOVING: u32 = 0x30F; // direcciones y rueda
 static mut HELD: u32 = 0;
 static mut DRAG: bool = false;
 static mut TICKS: i32 = 0;
@@ -31,6 +32,8 @@ pub unsafe extern "system" fn hook(code: i32, w: usize, l: isize) -> isize {
             if down && HELD & bit != 0 { return 1; } // autorrepetición
             if down && !modified {
                 HELD |= bit;
+                // El temporizador solo corre mientras hay movimiento o rueda.
+                if bit & MOVING != 0 { SetTimer(crate::WIN, 1, 15, 0); }
                 match a {
                     4 => { DRAG = false; button(2) }
                     5 => button(8),
@@ -53,6 +56,12 @@ pub unsafe extern "system" fn hook(code: i32, w: usize, l: isize) -> isize {
 
 /// Temporizador: movimiento con aceleración y rueda.
 pub unsafe fn tick() {
+    if HELD & MOVING == 0 {
+        KillTimer(crate::WIN, 1);
+        TICKS = 0;
+        WTICKS = 0;
+        return;
+    }
     let on = |a: u32| (HELD >> a & 1) as i32;
     let (dx, dy) = (on(3) - on(1), on(2) - on(0));
     if dx != 0 || dy != 0 {

@@ -42,7 +42,6 @@ unsafe fn mode(m: usize) {
     if m != 0 { LAST = m }
     mouse::set_mode(m);
     KillTimer(WIN, 1);
-    if m != 0 { SetTimer(WIN, 1, 15, 0); }
     tray(1);
     InvalidateRect(WIN, 0, 0);
 }
@@ -63,6 +62,13 @@ unsafe extern "system" fn wndproc(h: H, m: u32, w: usize, l: isize) -> isize {
         0x10 => { ui::cancel(); ShowWindow(h, 0); } // cerrar = seguir en segundo plano
         0x08 => ui::cancel(), // perdió el foco
         0x0F => ui::paint(h),
+        // Arrastrar desde la cabecera, salvo sobre el botón de cerrar.
+        0x84 => {
+            let mut r: Rect = core::mem::zeroed();
+            GetWindowRect(h, &mut r);
+            let (x, y) = (l as i16 as i32 - r.l, (l >> 16) as i16 as i32 - r.t);
+            return if y < ui::s(68) && x < ui::s(476) { 2 } else { 1 };
+        }
         0x14 => return 1, // sin borrado: evita parpadeo
         0x201 => ui::click((l & 0xFFFF) as i32, (l >> 16 & 0xFFFF) as i32),
         0x16 if w != 0 => mouse::set_mode(0),
@@ -92,9 +98,10 @@ pub unsafe extern "system" fn WinMain(_: H, _: H, _: *const u8, _: i32) -> i32 {
     let dc = GetDC(0);
     ui::DPI = GetDeviceCaps(dc, 88);
     ReleaseDC(0, dc);
-    let mut r = Rect { l: 0, t: 0, r: ui::s(ui::WIDTH), b: ui::s(ui::HEIGHT) };
-    AdjustWindowRect(&mut r, 0x00C80000, 0);
-    WIN = CreateWindowExW(0, class.p(), W::new("Velin Mouse").p(), 0x00C80000, 100, 60, r.r - r.l, r.b - r.t, 0, 0, inst, 0);
+    let (w, h) = (ui::s(ui::WIDTH), ui::s(ui::HEIGHT));
+    let (x, y) = ((GetSystemMetrics(0) - w) / 2, (GetSystemMetrics(1) - h) / 2);
+    // WS_POPUP | WS_SYSMENU: sin marco; Alt+F4 sigue funcionando.
+    WIN = CreateWindowExW(0, class.p(), W::new("Velin Mouse").p(), 0x80080000, x, y, w, h, 0, 0, inst, 0);
     let first = load();
     TASKBAR = RegisterWindowMessageW(W::new("TaskbarCreated").p());
     if SetWindowsHookExW(13, mouse::hook, inst, 0) == 0 { return 1 }
