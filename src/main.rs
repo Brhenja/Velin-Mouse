@@ -12,6 +12,7 @@ use ffi::*;
 
 static mut WIN: H = 0;
 static mut TASKBAR: u32 = 0;
+static mut LAST: usize = 1; // último modo usado
 const SHOW: u32 = 0x8001;
 const TRAY: u32 = 0x8002;
 
@@ -38,6 +39,7 @@ unsafe fn tray(op: u32) {
 }
 
 unsafe fn mode(m: usize) {
+    if m != 0 { LAST = m }
     mouse::set_mode(m);
     KillTimer(WIN, 1);
     if m != 0 { SetTimer(WIN, 1, 15, 0); }
@@ -56,7 +58,7 @@ unsafe fn show() {
 
 unsafe extern "system" fn wndproc(h: H, m: u32, w: usize, l: isize) -> isize {
     match m {
-        0x312 => if w == 3 { show() } else { mode([1, 2, 0][w]) }, // WM_HOTKEY
+        0x312 => if w == 3 { show() } else { mode([1, 2, if mouse::MODE == 0 { LAST } else { 0 }][w]) }, // WM_HOTKEY
         0x113 => mouse::tick(),
         0x10 => { ui::cancel(); ShowWindow(h, 0); } // cerrar = seguir en segundo plano
         0x08 => ui::cancel(), // perdió el foco
@@ -86,6 +88,7 @@ pub unsafe extern "system" fn WinMain(_: H, _: H, _: *const u8, _: i32) -> i32 {
 
     let inst = GetModuleHandleW(core::ptr::null());
     RegisterClassW(&WndClass { style: 0, proc_: wndproc, cls: 0, wnd: 0, inst, icon: LoadIconW(0, 32512), cursor: LoadCursorW(0, 32512), bg: 0, menu: core::ptr::null(), name: class.p() });
+    ui::load_fonts();
     let dc = GetDC(0);
     ui::DPI = GetDeviceCaps(dc, 88);
     ReleaseDC(0, dc);

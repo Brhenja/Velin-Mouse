@@ -16,6 +16,13 @@ static mut ROW: usize = 0;
 static mut CAPTURE: usize = usize::MAX;
 pub static mut DPI: i32 = 96;
 
+/// Registra las fuentes incrustadas solo para este proceso (Windows 2000 o posterior).
+pub unsafe fn load_fonts() {
+    for f in [&include_bytes!("../assets/Cinzel.ttf")[..], &include_bytes!("../assets/MedievalSharp.ttf")[..]] {
+        let mut n = 0;
+        AddFontMemResourceEx(f.as_ptr(), f.len() as u32, 0, &mut n);
+    }
+}
 pub unsafe fn s(v: i32) -> i32 { v * DPI / 96 }
 unsafe fn redraw() { InvalidateRect(crate::WIN, 0, 0); }
 
@@ -27,7 +34,7 @@ fn item(r: usize) -> usize {
 
 fn label(i: usize) -> &'static str {
     const HEAD: [&str; LEFT] = ["Sensibilidad (inicial)", "Velocidad máxima", "Aceleración", "Pasos de rueda",
-        "Iniciar con Windows", "Activar mano izquierda", "Activar mano derecha", "Desactivar modo mouse", "Abrir configuración"];
+        "Iniciar con Windows", "Activar mano izquierda", "Activar mano derecha", "Activar / desactivar mouse", "Abrir configuración"];
     const ACT: [&str; ACTIONS] = ["Mover arriba", "Mover a la izquierda", "Mover abajo", "Mover a la derecha", "Clic izquierdo",
         "Clic derecho", "Doble clic", "Arrastrar / soltar", "Rueda arriba", "Rueda abajo", "Precisión (mantener)"];
     if i == COUNT { "Restaurar valores predeterminados" }
@@ -66,8 +73,8 @@ unsafe fn text(dc: H, t: &W, x: i32, y: i32, w: i32, h: i32, c: u32, align: u32)
     let mut r = Rect { l: s(x), t: s(y), r: s(x + w), b: s(y + h) };
     DrawTextW(dc, t.p(), t.n as i32, &mut r, align | 0x824); // una línea, centrado vertical
 }
-unsafe fn font(size: i32, weight: i32) -> H {
-    CreateFontW(-s(size), 0, 0, 0, weight, 0, 0, 0, 1, 0, 0, 4, 0, W::new("Palatino Linotype").p())
+unsafe fn font(face: &str, size: i32, weight: i32) -> H {
+    CreateFontW(-s(size), 0, 0, 0, weight, 0, 0, 0, 1, 0, 0, 4, 0, W::new(face).p())
 }
 
 pub unsafe fn paint(h: H) {
@@ -77,7 +84,7 @@ pub unsafe fn paint(h: H) {
     let bmp = CreateCompatibleBitmap(screen, s(WIDTH), s(HEIGHT));
     let old_bmp = SelectObject(dc, bmp);
     SetBkMode(dc, 1);
-    let (title, body) = (font(30, 700), font(16, 400));
+    let (title, body) = (font("Cinzel", 30, 700), font("MedievalSharp", 16, 400));
 
     fill(dc, 0, 0, WIDTH, HEIGHT, BG);
     fill(dc, 0, 0, WIDTH, 68, DARK);
@@ -85,7 +92,7 @@ pub unsafe fn paint(h: H) {
     let old_font = SelectObject(dc, title);
     text(dc, &W::new("Velin Mouse"), 20, 8, 300, 52, TEXT, 0);
     SelectObject(dc, body);
-    let state = ["● Desactivado", "● Mano izquierda", "● Mano derecha"][mouse::MODE];
+    let state = ["Desactivado", "Mano izquierda", "Mano derecha"][mouse::MODE];
     text(dc, &W::new(state), 300, 8, 200, 52, ACCENT, 2);
 
     for (t, name) in ["General", "Mano izquierda", "Mano derecha"].iter().enumerate() {
@@ -110,11 +117,11 @@ pub unsafe fn paint(h: H) {
     fill(dc, 0, 454, WIDTH, 50, DARK);
     let i = item(ROW);
     let hint = if CAPTURE != usize::MAX { "Pulse la tecla nueva  ·  Esc cancela" }
-        else if i < AUTO { "← →  ajustar el valor" }
+        else if i < AUTO { "Flechas izquierda y derecha: ajustar" }
         else if i < COUNT && i != AUTO { "Enter  cambiar la tecla" }
         else { "Enter  confirmar" };
     text(dc, &W::new(hint), 16, 456, 488, 22, TEXT, 1);
-    text(dc, &W::new("↑ ↓  elegir  ·  Tab  cambiar pestaña  ·  Esc  ocultar"), 16, 478, 488, 22, ACCENT, 1);
+    text(dc, &W::new("Arriba y abajo: elegir  ·  Tab: pestaña  ·  Esc: ocultar"), 16, 478, 488, 22, ACCENT, 1);
 
     BitBlt(screen, 0, 0, s(WIDTH), s(HEIGHT), dc, 0, 0, 0x00CC0020);
     SelectObject(dc, old_font);

@@ -7,7 +7,7 @@ Control del mouse con el teclado, a una mano, para Windows. Rust + Win32, sin de
 |---|---|
 | Ctrl+1 | Modo izquierdo |
 | Ctrl+2 | Modo derecho |
-| Ctrl+0 | Desactivar |
+| Ctrl+0 | Desactivar, o reactivar el último modo (al iniciar, el izquierdo) |
 | Ctrl+3 | Configuración |
 
 ## Distribuciones
@@ -35,3 +35,5 @@ Ver [docs/compilar.md](docs/compilar.md).
 - Sin ejecutar como administrador, no controla ventanas elevadas. Tampoco actúa en la pantalla UAC ni de bloqueo.
 
 Licencia MIT.
+
+Fuentes Cinzel y MedievalSharp bajo SIL Open Font License; ver `assets/`.

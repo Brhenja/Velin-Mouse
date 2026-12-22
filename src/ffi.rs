@@ -73,6 +73,7 @@ pub type Hook = unsafe extern "system" fn(i32, usize, isize) -> isize;
     pub fn LoadCursorW(i: H, n: usize) -> H;
 }
 #[link(name = "gdi32")] extern "system" {
+    pub fn AddFontMemResourceEx(p: *const u8, len: u32, r: usize, n: *mut u32) -> H;
     pub fn CreateSolidBrush(c: u32) -> H;
     pub fn CreateFontW(h: i32, w: i32, e: i32, o: i32, weight: i32, i: u32, u: u32, s: u32, cs: u32, op: u32, cp: u32, q: u32, pf: u32, face: *const u16) -> H;
     pub fn CreateCompatibleDC(dc: H) -> H;
