@@ -107,3 +107,11 @@ pub type Hook = unsafe extern "system" fn(i32, usize, isize) -> isize;
     pub fn WaitForSingleObject(h: H, ms: u32) -> u32;
     pub fn GetExitCodeProcess(h: H, code: *mut u32) -> i32;
 }
+#[repr(C)] pub struct Key { pub vk: u32, pub scan: u32, pub flags: u32, pub time: u32, pub extra: usize }
+#[link(name = "user32")] extern "system" {
+    pub fn keybd_event(vk: u8, scan: u8, flags: u32, extra: usize);
+    pub fn GetForegroundWindow() -> H;
+    pub fn GetShellWindow() -> H;
+    pub fn GetClassNameW(h: H, b: *mut u16, n: i32) -> i32;
+}
+#[link(name = "winmm")] extern "system" { pub fn PlaySoundW(data: *const u8, m: H, flags: u32) -> i32; }

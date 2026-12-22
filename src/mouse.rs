@@ -2,6 +2,13 @@
 use crate::{config::*, ffi::*};
 
 pub const ACT: u32 = 0x8003;
+pub const HOLD: u32 = 0x8004;
+const OURS: usize = 0x564D; // marca de las teclas que reenviamos
+const GRID: [[u32; 9]; 2] = [[0x51, 0x57, 0x45, 0x41, 0x53, 0x44, 0x5A, 0x58, 0x43], [0x55, 0x49, 0x4F, 0x4A, 0x4B, 0x4C, 0x4D, 0xBC, 0xBE]];
+pub static mut LAST: usize = 1;
+static mut PENDING: u8 = 0; // 0 libre, 1 tecla pulsada, 2 modo momentáneo
+static mut SINCE: u32 = 0;
+static mut CELL: u32 = 0;
 pub static mut MODE: usize = 0; // 0 apagado, 1 izquierda, 2 derecha
 static mut JUMP: bool = false;
 static mut AREA: Rect = Rect { l: 0, t: 0, r: 0, b: 0 };
@@ -19,12 +26,15 @@ pub unsafe fn set_mode(m: usize) {
     if HELD & (1 << 5) != 0 { button(0x10) }
     if HELD & (1 << 11) != 0 { button(0x40) }
     JUMP = false;
+    PENDING = 0;
     DRAG = false;
     HELD = 0;
     MODE = m;
 }
 
 pub unsafe extern "system" fn hook(code: i32, w: usize, l: isize) -> isize {
+    if code == 0 && OPT[2] != 0 && fullscreen() { return CallNextHookEx(0, code, w, l) }
+    if code == 0 && pre(w, &*(l as *const Key)) { return 1 }
     if code == 0 && MODE != 0 {
         let mut vk = *(l as *const u32) as i32;
         if (0xA0..=0xA5).contains(&vk) { vk = 0x10 + (vk - 0xA0) / 2; }
@@ -91,6 +101,7 @@ pub unsafe fn tick() {
 /// Ejecuta la acción de una tecla pulsada o soltada.
 pub unsafe fn act(a: usize, down: bool) {
     if MODE == 0 { return }
+    if a >= 100 { grid((a - 100) as i32); return }
     if !down {
         if a == 4 { button(4) }
         if a == 5 { button(0x10) }
@@ -120,4 +131,74 @@ pub unsafe fn act(a: usize, down: bool) {
     }
     // Si la zona del salto ya es mínima, vuelve al movimiento normal.
     if AREA.r - AREA.l < 16 || AREA.b - AREA.t < 16 { JUMP = false }
+}
+
+unsafe fn modified() -> bool { [0x11, 0x12, 0x5B, 0x5C].iter().any(|&k| GetAsyncKeyState(k) < 0) }
+unsafe fn send(vk: u32, scan: u32, up: bool) { keybd_event(vk as u8, scan as u8, if up { 2 } else { 0 }, OURS) }
+
+/// Modo momentáneo y cuadrícula. Devuelve true si la tecla queda consumida.
+unsafe fn pre(w: usize, k: &Key) -> bool {
+    if k.extra == OURS { return false }
+    let down = w == 0x100 || w == 0x104;
+    let hold = OPT[5] as u32;
+    let vk = if (0xA0..=0xA5).contains(&k.vk) { 0x10 + (k.vk - 0xA0) / 2 } else { k.vk };
+    if OPT[0] != 0 && vk == hold {
+        if down && PENDING != 0 { return true }
+        if down && MODE == 0 && !modified() { PENDING = 1; SINCE = k.time; return true }
+        if !down && PENDING == 1 {
+            // Toque corto: se escribe la tecla normal.
+            PENDING = 0;
+            send(hold, 0x39, false);
+            send(hold, 0x39, true);
+            return true;
+        }
+        if !down && PENDING == 2 {
+            set_mode(0);
+            PostMessageW(crate::WIN, HOLD, 0, 0);
+            return true;
+        }
+    } else if down && PENDING == 1 {
+        let base = LEFT + (LAST - 1) * ACTIONS;
+        if k.time.wrapping_sub(SINCE) > 150 && V[base..base + ACTIONS].contains(&(vk as i32)) {
+            PENDING = 2;
+            MODE = LAST;
+            PostMessageW(crate::WIN, HOLD, 0, 0);
+        } else {
+            // Era escritura rápida: primero el espacio y después esta tecla.
+            PENDING = 0;
+            send(hold, 0x39, false);
+            send(hold, 0x39, true);
+            send(k.vk, k.scan, false);
+            return true;
+        }
+    }
+    if MODE != 0 && JUMP && OPT[1] != 0 && !modified() {
+        if let Some(c) = GRID[MODE - 1].iter().position(|&g| g == vk) {
+            if !down { CELL = 0 } else if CELL != vk {
+                CELL = vk;
+                PostMessageW(crate::WIN, ACT, 100 + c, 1);
+            }
+            return true;
+        }
+    }
+    false
+}
+unsafe fn grid(c: i32) {
+    let (w, h) = ((AREA.r - AREA.l) / 3, (AREA.b - AREA.t) / 3);
+    AREA.l += w * (c % 3);
+    AREA.t += h * (c / 3);
+    AREA.r = AREA.l + w;
+    AREA.b = AREA.t + h;
+    center();
+    if w < 16 || h < 16 { JUMP = false }
+}
+/// ¿La ventana activa cubre toda la pantalla (juego, video)? El escritorio no cuenta.
+unsafe fn fullscreen() -> bool {
+    let h = GetForegroundWindow();
+    let mut class = [0u16; 8];
+    GetClassNameW(h, class.as_mut_ptr(), 8);
+    let desktop = h == GetShellWindow() || (class[0] == 'W' as u16 && class[1] == 'o' as u16);
+    let mut r: Rect = core::mem::zeroed();
+    GetWindowRect(h, &mut r);
+    !desktop && h != 0 && r.l <= 0 && r.t <= 0 && r.r >= GetSystemMetrics(0) && r.b >= GetSystemMetrics(1)
 }

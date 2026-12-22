@@ -16,9 +16,13 @@ const DEFAULTS: [i32; COUNT] = [
     3, 24, 4, 1, 0,
     CTRL | 0x31, CTRL | 0x32, CTRL | 0x30, CTRL | 0x33,
     // arriba, izq, abajo, der, clic, clic der, doble, arrastrar, rueda+, rueda-, precisión
-    0x57, 0x41, 0x53, 0x44, 0x51, 0x45, 0x52, 0x46, 0x54, 0x47, 0x20, 0x58, 0x5A, 0x43, 0x56,
-    0x49, 0x4A, 0x4B, 0x4C, 0x55, 0x4F, 0x59, 0x48, 0x4E, 0x4D, 0x20, 0x38, 0xBC, 0xBE, 0x50,
+    0x57, 0x41, 0x53, 0x44, 0x51, 0x45, 0x52, 0x46, 0x54, 0x47, 0x10, 0x58, 0x5A, 0x43, 0x56,
+    0x49, 0x4A, 0x4B, 0x4C, 0x55, 0x4F, 0x59, 0x48, 0x4E, 0x4D, 0x10, 0x38, 0xBC, 0xBE, 0x50,
 ];
+// momentáneo, cuadrícula, pausa en pantalla completa, etiqueta, sonido, tecla momentánea
+const OPTS: [i32; 6] = [1, 1, 0, 1, 1, 0x20];
+pub static mut OPT: [i32; 6] = OPTS;
+fn okey(i: usize) -> W { let mut k = W::new("o"); k.num(i as i32); k }
 pub static mut ADMIN: bool = false;
 pub static mut V: [i32; COUNT] = DEFAULTS;
 
@@ -62,12 +66,22 @@ pub unsafe fn load() -> bool {
         V[i] = if i < AUTO { v.clamp(range(i).0, range(i).1) } else { v & 0xFFF };
     }
     V[AUTO] = (V[AUTO] != 0 || autostart(None)) as i32;
+    for i in 0..6 { OPT[i] = GetPrivateProfileIntW(W::new("velin").p(), okey(i).p(), OPTS[i], f.p()) as i32 & 0xFF; }
+    // La tecla momentánea no puede ser a la vez la de precisión.
+    for a in [LEFT + 10, LEFT + ACTIONS + 10] {
+        if OPT[0] != 0 && V[a] == OPT[5] { V[a] = 0x10 }
+    }
     ADMIN = GetPrivateProfileIntW(W::new("velin").p(), W::new("admin").p(), 0, f.p()) != 0;
     GetFileAttributesW(f.p()) == u32::MAX
 }
 pub unsafe fn save() {
     let f = path();
     WritePrivateProfileStringW(W::new("velin").p(), W::new("admin").p(), W::new(if ADMIN { "1" } else { "0" }).p(), f.p());
+    for i in 0..6 {
+        let mut v = W::new("");
+        v.num(OPT[i]);
+        WritePrivateProfileStringW(W::new("velin").p(), okey(i).p(), v.p(), f.p());
+    }
     for i in 0..COUNT {
         let mut v = W::new("");
         v.num(V[i]);
@@ -77,6 +91,7 @@ pub unsafe fn save() {
 pub unsafe fn reset() {
     let auto = V[AUTO];
     V = DEFAULTS;
+    OPT = OPTS;
     V[AUTO] = auto;
 }
 /// None consulta; Some(x) activa o desactiva. Usa HKCU: no requiere administrador.

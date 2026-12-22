@@ -17,7 +17,10 @@ Control del mouse con el teclado, a una mano, para Windows. Rust + Win32, sin de
 | Clic izquierdo / derecho | Q / E | U / O |
 | Doble clic / arrastrar (alternar) | R / F | Y / H |
 | Rueda arriba / abajo | T / G | N / M |
-| Precisión (mantener) | Espacio | Espacio |
+| Precisión (mantener) | Mayús | Mayús |
+
+**Modo momentáneo:** mantenga Espacio un instante y use las teclas del último modo; al soltar, vuelve a escribir. Un toque corto escribe un espacio.
+**Cuadrícula 3×3:** tras la tecla de salto, Q W E / A S D / Z X C (izquierda) o U I O / J K L / M , . (derecha).
 | Clic central | X | 8 |
 | Rueda izquierda / derecha (Vista+) | Z / C | , / . |
 | Salto por mitades | V | P |
