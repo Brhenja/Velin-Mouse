@@ -93,3 +93,17 @@ pub type Hook = unsafe extern "system" fn(i32, usize, isize) -> isize;
     pub fn BitBlt(d: H, x: i32, y: i32, w: i32, h: i32, s: H, sx: i32, sy: i32, rop: u32) -> i32;
 }
 #[link(name = "wtsapi32")] extern "system" { pub fn WTSRegisterSessionNotification(h: H, f: u32) -> i32; }
+#[link(name = "shell32")] extern "system" {
+    pub fn IsUserAnAdmin() -> i32;
+    pub fn ShellExecuteW(h: H, op: *const u16, file: *const u16, args: *const u16, dir: *const u16, show: i32) -> H;
+}
+#[link(name = "kernel32")] extern "system" {
+    pub fn CloseHandle(h: H) -> i32;
+    pub fn CreateFileW(p: *const u16, access: u32, share: u32, sec: usize, disp: u32, flags: u32, template: H) -> H;
+    pub fn WriteFile(f: H, d: *const u8, len: u32, written: *mut u32, o: usize) -> i32;
+    pub fn DeleteFileW(p: *const u16) -> i32;
+    pub fn GetSystemDirectoryW(b: *mut u16, n: u32) -> u32;
+    pub fn CreateProcessW(app: *const u16, cmd: *mut u16, pa: usize, ta: usize, inherit: i32, flags: u32, env: usize, dir: usize, si: *const u32, pi: *mut H) -> i32;
+    pub fn WaitForSingleObject(h: H, ms: u32) -> u32;
+    pub fn GetExitCodeProcess(h: H, code: *mut u32) -> i32;
+}

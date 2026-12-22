@@ -1,5 +1,7 @@
 //! Ventana de configuración dibujada con GDI, con la paleta de Velin (medieval).
-use crate::{config::*, ffi::*, hotkeys, mouse};
+use crate::{config::*, elevate, ffi::*, hotkeys, mouse};
+
+const ADMIN_ROW: usize = COUNT + 2;
 
 const DARK: u32 = 0x2A1A0D;
 const BG: u32 = 0x3B2714;
@@ -9,7 +11,7 @@ const PAPER: u32 = 0xE8D9B5;
 const ACCENT: u32 = 0xB98A4F;
 pub const WIDTH: i32 = 520;
 pub const HEIGHT: i32 = 564;
-unsafe fn rows() -> usize { if TAB == 0 { 11 } else { ACTIONS } }
+unsafe fn rows() -> usize { if TAB == 0 { 12 } else { ACTIONS } }
 
 pub static mut TAB: usize = 0;
 static mut ROW: usize = 0;
@@ -28,7 +30,7 @@ unsafe fn redraw() { InvalidateRect(crate::WIN, 0, 0); }
 
 fn item(r: usize) -> usize {
     unsafe {
-        match TAB { 0 if r >= LEFT => COUNT + r - LEFT, 0 => r, t => LEFT + (t - 1) * ACTIONS + r }
+        match TAB { 0 => match r { 0..=4 => r, 5 => ADMIN_ROW, 6..=9 => r - 1, _ => COUNT + r - 10 }, t => LEFT + (t - 1) * ACTIONS + r }
     }
 }
 
@@ -37,7 +39,8 @@ fn label(i: usize) -> &'static str {
         "Iniciar con Windows", "Activar mano izquierda", "Activar mano derecha", "Activar / desactivar mouse", "Abrir configuración"];
     const ACT: [&str; ACTIONS] = ["Mover arriba", "Mover a la izquierda", "Mover abajo", "Mover a la derecha", "Clic izquierdo",
         "Clic derecho", "Doble clic", "Arrastrar / soltar", "Rueda arriba", "Rueda abajo", "Precisión (mantener)", "Clic central", "Rueda izquierda", "Rueda derecha", "Salto por mitades"];
-    if i == COUNT { "Restaurar valores predeterminados" }
+    if i == ADMIN_ROW { "Iniciar como administrador" }
+    else if i == COUNT { "Restaurar valores predeterminados" }
     else if i > COUNT { "Salir de Velin Mouse" }
     else if i < LEFT { HEAD[i] }
     else { ACT[(i - LEFT) % ACTIONS] }
@@ -45,7 +48,8 @@ fn label(i: usize) -> &'static str {
 
 unsafe fn value(i: usize) -> W {
     let mut w = W::new("");
-    if i == CAPTURE { w.s("Pulse una tecla…") }
+    if i == ADMIN_ROW { w.s(if ADMIN { "Sí" } else { "No" }) }
+    else if i == CAPTURE { w.s("Pulse una tecla…") }
     else if i < AUTO { w.s("‹  "); w.num(V[i]); w.s("  ›") }
     else if i == AUTO { w.s(if V[i] != 0 { "Sí" } else { "No" }) }
     else {
@@ -117,7 +121,7 @@ pub unsafe fn paint(h: H) {
             fill(dc, 16, y, 4, 25, ACCENT);
         }
         text(dc, &W::new(label(i)), 30, y, 300, 25, TEXT, 0);
-        if i < COUNT {
+        if i < COUNT || i == ADMIN_ROW {
             let box_color = if i == CAPTURE { ACCENT } else { PAPER };
             fill(dc, 346, y + 3, 150, 22, box_color);
             text(dc, &value(i), 346, y + 3, 150, 22, DARK, 1);
@@ -209,7 +213,8 @@ pub unsafe fn key(vk: i32) -> bool {
             save();
         }
         0x0D | 0x20 => {
-            if i == AUTO { V[AUTO] = autostart(Some(V[AUTO] == 0)) as i32 }
+            if i == AUTO { V[AUTO] ^= 1; elevate::change() }
+            else if i == ADMIN_ROW { ADMIN = !ADMIN; elevate::change() }
             else if i >= HOT && i < COUNT { CAPTURE = i; hotkeys(false) }
             else if i == COUNT { reset(); save(); hotkeys(true) }
             else if i > COUNT { PostQuitMessage(0) }

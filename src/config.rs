@@ -19,6 +19,7 @@ const DEFAULTS: [i32; COUNT] = [
     0x57, 0x41, 0x53, 0x44, 0x51, 0x45, 0x52, 0x46, 0x54, 0x47, 0x20, 0x58, 0x5A, 0x43, 0x56,
     0x49, 0x4A, 0x4B, 0x4C, 0x55, 0x4F, 0x59, 0x48, 0x4E, 0x4D, 0x20, 0x38, 0xBC, 0xBE, 0x50,
 ];
+pub static mut ADMIN: bool = false;
 pub static mut V: [i32; COUNT] = DEFAULTS;
 
 /// Texto UTF-16 en un búfer fijo, siempre terminado en cero.
@@ -60,12 +61,13 @@ pub unsafe fn load() -> bool {
         let v = GetPrivateProfileIntW(W::new("velin").p(), key(i).p(), DEFAULTS[i], f.p()) as i32;
         V[i] = if i < AUTO { v.clamp(range(i).0, range(i).1) } else { v & 0xFFF };
     }
-    V[AUTO] = autostart(None) as i32;
-    if V[AUTO] != 0 { autostart(Some(true)); } // actualiza la ruta si se movió el .exe
+    V[AUTO] = (V[AUTO] != 0 || autostart(None)) as i32;
+    ADMIN = GetPrivateProfileIntW(W::new("velin").p(), W::new("admin").p(), 0, f.p()) != 0;
     GetFileAttributesW(f.p()) == u32::MAX
 }
 pub unsafe fn save() {
     let f = path();
+    WritePrivateProfileStringW(W::new("velin").p(), W::new("admin").p(), W::new(if ADMIN { "1" } else { "0" }).p(), f.p());
     for i in 0..COUNT {
         let mut v = W::new("");
         v.num(V[i]);

@@ -4,6 +4,7 @@
 #![windows_subsystem = "windows"]
 #![allow(static_mut_refs, unknown_lints)]
 mod config;
+mod elevate;
 mod ffi;
 mod mouse;
 mod ui;
@@ -110,8 +111,13 @@ unsafe extern "system" fn wndproc(h: H, m: u32, w: usize, l: isize) -> isize {
 #[no_mangle]
 pub unsafe extern "system" fn WinMain(_: H, _: H, _: *const u8, _: i32) -> i32 {
     let class = W::new("VelinMouseWnd");
-    CreateMutexW(0, 0, W::new("VelinMouseMutex").p());
-    if GetLastError() == 183 {
+    let first = load();
+    let running = FindWindowW(class.p(), core::ptr::null());
+    if ADMIN && !elevate::elevated() {
+        if running != 0 { PostMessageW(running, SHOW, 0, 0); return 0 }
+        if elevate::relaunch() { return 0 }
+    }
+    if !elevate::lock() {
         PostMessageW(FindWindowW(class.p(), core::ptr::null()), SHOW, 0, 0);
         return 0;
     }
@@ -133,8 +139,15 @@ pub unsafe extern "system" fn WinMain(_: H, _: H, _: *const u8, _: i32) -> i32 {
     TIP = CreateWindowExW(0x080800A8, class.p(), core::ptr::null(), 0x80000000, 0, 0, ui::s(22), ui::s(20), 0, 0, inst, 0);
     SetLayeredWindowAttributes(TIP, 0, 230, 2);
     WTSRegisterSessionNotification(WIN, 0);
-    let first = load();
     TASKBAR = RegisterWindowMessageW(W::new("TaskbarCreated").p());
+    // Vista+: una instancia elevada debe aceptar estos mensajes de procesos normales.
+    let filter = GetProcAddress(GetModuleHandleW(W::new("user32.dll").p()), b"ChangeWindowMessageFilter\0".as_ptr());
+    if filter != 0 {
+        let allow = core::mem::transmute::<usize, unsafe extern "system" fn(u32, u32) -> i32>(filter);
+        allow(SHOW, 1);
+        allow(TASKBAR, 1);
+    }
+    elevate::sync();
     hook();
     if HOOK == 0 { return 1 }
     tray(0);

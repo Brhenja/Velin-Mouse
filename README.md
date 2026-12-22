@@ -31,6 +31,10 @@ Tres pestañas (General, Mano izquierda, Mano derecha), que se cambian con Tab. 
 En el primer inicio se abre sola. La opción *Salir* está al final de la pestaña General.
 Se guarda en `%APPDATA%\VelinMouse.ini`.
 
+## Administrador
+*Iniciar como administrador* permite controlar ventanas elevadas. Junto con *Iniciar con Windows* crea una tarea programada llamada `VelinMouse` (Vista+).
+Por seguridad, en ese caso conviene dejar el `.exe` en `Program Files`: otro programa no podrá reemplazarlo y heredar los permisos.
+
 ## Compilar
 Ver [docs/compilar.md](docs/compilar.md).
 
