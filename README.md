@@ -1,0 +1,37 @@
+# Velin Mouse
+
+Control del mouse con el teclado, a una mano, para Windows. Rust + Win32, sin dependencias externas.
+
+## Atajos globales
+| Atajo | Acción |
+|---|---|
+| Ctrl+1 | Modo izquierdo |
+| Ctrl+2 | Modo derecho |
+| Ctrl+0 | Desactivar |
+| Ctrl+3 | Configuración |
+
+## Distribuciones
+| Acción | Izquierda | Derecha |
+|---|---|---|
+| Mover (arriba, izq., abajo, der.) | W A S D | I J K L |
+| Clic izquierdo / derecho | Q / E | U / O |
+| Doble clic / arrastrar (alternar) | R / F | Y / H |
+| Rueda arriba / abajo | T / G | N / M |
+| Precisión (mantener) | Espacio | Espacio |
+
+Mantener la tecla de clic y mover también arrastra.
+
+## Configuración
+Flechas arriba/abajo para elegir, izquierda/derecha para ajustar, Enter para cambiar una tecla o activar, Esc para ocultar.
+En el primer inicio se abre sola. La opción *Salir* está al final de la lista.
+Se guarda en `%APPDATA%\VelinMouse.ini`.
+
+## Compilar
+Ver [docs/compilar.md](docs/compilar.md).
+
+## Limitaciones
+- Mientras un modo está activo, sus teclas no escriben.
+- Los atajos globales reemplazan los de otras apps (p. ej. Ctrl+1 para pestañas del navegador).
+- Sin ejecutar como administrador, no controla ventanas elevadas. Tampoco actúa en la pantalla UAC ni de bloqueo.
+
+Licencia MIT.

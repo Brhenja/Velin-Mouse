@@ -1,0 +1,75 @@
+//! Hook de teclado y emulación del ratón.
+use crate::{config::*, ffi::*};
+
+pub static mut MODE: usize = 0; // 0 apagado, 1 izquierda, 2 derecha
+static mut HELD: u32 = 0;
+static mut DRAG: bool = false;
+static mut TICKS: i32 = 0;
+static mut WTICKS: i32 = 0;
+
+unsafe fn button(flag: u32) { mouse_event(flag, 0, 0, 0, 0) }
+
+/// Cambia de modo y suelta cualquier botón que haya quedado pulsado.
+pub unsafe fn set_mode(m: usize) {
+    if DRAG || HELD & (1 << 4) != 0 { button(4) }
+    if HELD & (1 << 5) != 0 { button(0x10) }
+    DRAG = false;
+    HELD = 0;
+    MODE = m;
+}
+
+pub unsafe extern "system" fn hook(code: i32, w: usize, l: isize) -> isize {
+    if code == 0 && MODE != 0 {
+        let mut vk = *(l as *const u32) as i32;
+        if (0xA0..=0xA5).contains(&vk) { vk = 0x10 + (vk - 0xA0) / 2; }
+        let base = LEFT + (MODE - 1) * ACTIONS;
+        if let Some(a) = (0..ACTIONS).find(|&a| V[base + a] == vk) {
+            let bit = 1u32 << a;
+            let down = w == 0x100 || w == 0x104;
+            // Con Ctrl, Alt o Win se respetan los atajos normales.
+            let modified = [0x11, 0x12, 0x5B, 0x5C].iter().any(|&k| GetAsyncKeyState(k) < 0);
+            if down && HELD & bit != 0 { return 1; } // autorrepetición
+            if down && !modified {
+                HELD |= bit;
+                match a {
+                    4 => { DRAG = false; button(2) }
+                    5 => button(8),
+                    6 => for f in [2, 4, 2, 4] { button(f) },
+                    7 => { DRAG = !DRAG; button(if DRAG { 2 } else { 4 }) }
+                    _ => {}
+                }
+                return 1;
+            }
+            if !down && HELD & bit != 0 {
+                HELD &= !bit;
+                if a == 4 { button(4) }
+                if a == 5 { button(0x10) }
+                return 1;
+            }
+        }
+    }
+    CallNextHookEx(0, code, w, l)
+}
+
+/// Temporizador: movimiento con aceleración y rueda.
+pub unsafe fn tick() {
+    let on = |a: u32| (HELD >> a & 1) as i32;
+    let (dx, dy) = (on(3) - on(1), on(2) - on(0));
+    if dx != 0 || dy != 0 {
+        let v = if on(10) != 0 { 1 } else { (V[SENS] + V[ACCEL] * TICKS / 8).min(V[SPEED]) };
+        TICKS = (TICKS + 1).min(10_000);
+        let mut p = Point { x: 0, y: 0 };
+        GetCursorPos(&mut p);
+        SetCursorPos(p.x + dx * v, p.y + dy * v);
+        button(1); // movimiento nulo: avisa a las apps durante el arrastre
+    } else {
+        TICKS = 0;
+    }
+    let wheel = on(8) - on(9);
+    if wheel != 0 {
+        if WTICKS % 6 == 0 { mouse_event(0x800, 0, 0, (wheel * 120 * V[WHEEL]) as u32, 0) }
+        WTICKS = (WTICKS + 1) % 6;
+    } else {
+        WTICKS = 0;
+    }
+}
