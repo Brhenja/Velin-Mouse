@@ -123,9 +123,9 @@ pub unsafe fn paint(h: H) {
     fill(dc, 0, 68, WIDTH, 3, ACCENT);
     let old_font = SelectObject(dc, title);
     // Tamaño exacto del recurso (48 px) para que el pixel art no se deforme.
-    let icon = LoadImageW(GetModuleHandleW(core::ptr::null()), 1, 1, s(48), s(48), 0x8000);
-    DrawIconEx(dc, s(16), s(10), icon, s(48), s(48), 0, 0, 3);
-    text(dc, &W::new("Velin Mouse"), 76, 8, 300, 52, TEXT, 0);
+    let icon = LoadImageW(GetModuleHandleW(core::ptr::null()), 1, 1, s(64), s(64), 0x8000);
+    DrawIconEx(dc, s(8), s(2), icon, s(64), s(64), 0, 0, 3);
+    text(dc, &W::new("Velin Mouse"), 82, 8, 300, 52, TEXT, 0);
     SelectObject(dc, body);
     let state = [tr("Desactivado", "Off"), tr("Mano izquierda", "Left hand"), tr("Mano derecha", "Right hand")][mouse::MODE];
     text(dc, &W::new(state), 270, 8, 196, 52, ACCENT, 2);

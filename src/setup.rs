@@ -93,9 +93,9 @@ unsafe fn paint(h: H) {
     fill(dc, 0, 0, W_, 68, DARK);
     fill(dc, 0, 68, W_, 3, ACCENT);
     let old = SelectObject(dc, title);
-    let icon = LoadImageW(GetModuleHandleW(core::ptr::null()), 1, 1, s(48), s(48), 0x8000);
-    DrawIconEx(dc, s(16), s(10), icon, s(48), s(48), 0, 0, 3);
-    text(dc, &W::new("Velin Mouse"), 76, 8, 400, 52, TEXT, 0);
+    let icon = LoadImageW(GetModuleHandleW(core::ptr::null()), 1, 1, s(64), s(64), 0x8000);
+    DrawIconEx(dc, s(8), s(2), icon, s(64), s(64), 0, 0, 3);
+    text(dc, &W::new("Velin Mouse"), 82, 8, 400, 52, TEXT, 0);
     SelectObject(dc, body);
     let (names, count) = rows();
     for (r, name) in names[..count].iter().enumerate() {
