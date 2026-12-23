@@ -127,3 +127,4 @@ pub type Hook = unsafe extern "system" fn(i32, usize, isize) -> isize;
     pub fn CoInitialize(r: usize) -> i32;
     pub fn CoCreateInstance(class: *const u8, outer: usize, ctx: u32, iid: *const u8, out: *mut H) -> i32;
 }
+#[link(name = "kernel32")] extern "system" { pub fn GetUserDefaultUILanguage() -> u16; }

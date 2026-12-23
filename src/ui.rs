@@ -13,7 +13,7 @@ pub const PAPER: u32 = 0xE8D9B5;
 pub const ACCENT: u32 = 0xB98A4F;
 pub const WIDTH: i32 = 520;
 pub const HEIGHT: i32 = 564;
-unsafe fn rows() -> usize { match TAB { 0 => 12, 3 => 6, _ => ACTIONS } }
+unsafe fn rows() -> usize { match TAB { 0 => 12, 3 => 7, _ => ACTIONS } }
 
 pub static mut TAB: usize = 0;
 static mut ROW: usize = 0;
@@ -37,30 +37,44 @@ fn item(r: usize) -> usize {
 }
 
 fn label(i: usize) -> &'static str {
-    const HEAD: [&str; LEFT] = ["Sensibilidad (inicial)", "Velocidad máxima", "Aceleración", "Pasos de rueda",
-        "Iniciar con Windows", "Activar mano izquierda", "Activar mano derecha", "Activar / desactivar mouse", "Abrir configuración"];
-    const ACT: [&str; ACTIONS] = ["Mover arriba", "Mover a la izquierda", "Mover abajo", "Mover a la derecha", "Clic izquierdo",
-        "Clic derecho", "Doble clic", "Arrastrar / soltar", "Rueda arriba", "Rueda abajo", "Precisión (mantener)", "Clic central", "Rueda izquierda", "Rueda derecha", "Salto por mitades"];
-    if i >= EXTRA {
-        ["Modo momentáneo", "Tipo de salto", "Pausa en pantalla completa", "Etiqueta junto al cursor", "Sonido de switch", "Tecla del modo momentáneo"][i - EXTRA]
-    } else if i == ADMIN_ROW { "Iniciar como administrador" }
-    else if i == COUNT { "Restaurar valores predeterminados" }
-    else if i > COUNT { "Salir de Velin Mouse" }
-    else if i < LEFT { HEAD[i] }
-    else { ACT[(i - LEFT) % ACTIONS] }
+    let en = unsafe { OPT[6] != 0 };
+    let head: [&str; LEFT] = if en {
+        ["Sensitivity (start)", "Maximum speed", "Acceleration", "Wheel steps", "Start with Windows", "Enable left hand", "Enable right hand", "Mouse on / off", "Open settings"]
+    } else {
+        ["Sensibilidad (inicial)", "Velocidad máxima", "Aceleración", "Pasos de rueda", "Iniciar con Windows", "Activar mano izquierda", "Activar mano derecha", "Activar / desactivar mouse", "Abrir configuración"]
+    };
+    let act: [&str; ACTIONS] = if en {
+        ["Move up", "Move left", "Move down", "Move right", "Left click", "Right click", "Double click", "Drag / drop", "Wheel up", "Wheel down", "Precision (hold)", "Middle click", "Wheel left", "Wheel right", "Jump"]
+    } else {
+        ["Mover arriba", "Mover a la izquierda", "Mover abajo", "Mover a la derecha", "Clic izquierdo", "Clic derecho", "Doble clic", "Arrastrar / soltar", "Rueda arriba", "Rueda abajo", "Precisión (mantener)", "Clic central", "Rueda izquierda", "Rueda derecha", "Salto rápido"]
+    };
+    let extra: [&str; 7] = if en {
+        ["Momentary mode", "Jump type", "Pause in full screen", "Label next to cursor", "Switch sound", "Momentary mode key", "Idioma / Language"]
+    } else {
+        ["Modo momentáneo", "Tipo de salto", "Pausa en pantalla completa", "Etiqueta junto al cursor", "Sonido de switch", "Tecla del modo momentáneo", "Idioma / Language"]
+    };
+    let (admin, restore, quit) = if en { ("Run as administrator", "Restore defaults", "Quit Velin Mouse") }
+        else { ("Iniciar como administrador", "Restaurar valores predeterminados", "Salir de Velin Mouse") };
+    if i >= EXTRA { extra[i - EXTRA] }
+    else if i == ADMIN_ROW { admin }
+    else if i == COUNT { restore }
+    else if i > COUNT { quit }
+    else if i < LEFT { head[i] }
+    else { act[(i - LEFT) % ACTIONS] }
 }
 
 unsafe fn value(i: usize) -> W {
     let mut w = W::new("");
-    if i == EXTRA + 1 && i != CAPTURE { w.s(if OPT[1] != 0 { "3 × 3" } else { "Mitades" }) }
-    else if i >= EXTRA && i < HOLD_ROW { w.s(if OPT[i - EXTRA] != 0 { "Sí" } else { "No" }) }
-    else if i == ADMIN_ROW { w.s(if ADMIN { "Sí" } else { "No" }) }
-    else if i == CAPTURE { w.s("Pulse una tecla…") }
+    if i == EXTRA + 1 && i != CAPTURE { w.s(if OPT[1] != 0 { "3 × 3" } else { tr("Mitades", "Halves") }) }
+    else if i == EXTRA + 6 { w.s(tr("Español", "English")) }
+    else if i >= EXTRA && i < HOLD_ROW { w.s(if OPT[i - EXTRA] != 0 { tr("Sí", "Yes") } else { "No" }) }
+    else if i == ADMIN_ROW { w.s(if ADMIN { tr("Sí", "Yes") } else { "No" }) }
+    else if i == CAPTURE { w.s(tr("Pulse una tecla…", "Press a key…")) }
     else if i < AUTO { w.s("‹  "); w.num(V[i]); w.s("  ›") }
-    else if i == AUTO { w.s(if V[i] != 0 { "Sí" } else { "No" }) }
+    else if i == AUTO { w.s(if V[i] != 0 { tr("Sí", "Yes") } else { "No" }) }
     else {
         let v = if i == HOLD_ROW { OPT[5] } else { V[i] };
-        for (bit, m) in [(2, "Ctrl+"), (1, "Alt+"), (4, "Mayús+"), (8, "Win+")] {
+        for (bit, m) in [(2, "Ctrl+"), (1, "Alt+"), (4, tr("Mayús+", "Shift+")), (8, "Win+")] {
             if v >> 8 & bit != 0 { w.s(m) }
         }
         let vk = (v & 0xFF) as u32;
@@ -105,7 +119,7 @@ pub unsafe fn paint(h: H) {
     DrawIconEx(dc, s(16), s(10), icon, s(48), s(48), 0, 0, 3);
     text(dc, &W::new("Velin Mouse"), 76, 8, 300, 52, TEXT, 0);
     SelectObject(dc, body);
-    let state = ["Desactivado", "Mano izquierda", "Mano derecha"][mouse::MODE];
+    let state = [tr("Desactivado", "Off"), tr("Mano izquierda", "Left hand"), tr("Mano derecha", "Right hand")][mouse::MODE];
     text(dc, &W::new(state), 270, 8, 196, 52, ACCENT, 2);
 
     // Borde y botón de cerrar propios (la ventana no tiene marco de Windows).
@@ -114,7 +128,7 @@ pub unsafe fn paint(h: H) {
     }
     fill(dc, 480, 19, 28, 28, CTL);
     text(dc, &W::new("×"), 480, 19, 28, 28, TEXT, 1);
-    for (t, name) in ["General", "Mano izquierda", "Mano derecha", "Extras"].iter().enumerate() {
+    for (t, name) in ["General", tr("Mano izquierda", "Left hand"), tr("Mano derecha", "Right hand"), "Extras"].iter().enumerate() {
         let x = 16 + t as i32 * 123;
         let on = t == TAB;
         fill(dc, x, 80, 119, 30, if on { ACCENT } else { CTL });
@@ -135,12 +149,12 @@ pub unsafe fn paint(h: H) {
     }
     fill(dc, 0, 514, WIDTH, 49, DARK);
     let i = item(ROW);
-    let hint = if CAPTURE != usize::MAX { "Pulse la tecla nueva  ·  Esc cancela" }
-        else if i < AUTO { "Flechas izquierda y derecha: ajustar" }
-        else if i < COUNT && i != AUTO { "Enter  cambiar la tecla" }
-        else { "Enter  confirmar" };
+    let hint = if CAPTURE != usize::MAX { tr("Pulse la tecla nueva  ·  Esc cancela", "Press the new key  ·  Esc cancels") }
+        else if i < AUTO { tr("Flechas izquierda y derecha: ajustar", "Left and right arrows: adjust") }
+        else if i < COUNT && i != AUTO { tr("Enter  cambiar la tecla", "Enter  change key") }
+        else { tr("Enter  confirmar", "Enter  confirm") };
     text(dc, &W::new(hint), 16, 516, 488, 22, TEXT, 1);
-    text(dc, &W::new("Arriba y abajo: elegir  ·  Tab: pestaña  ·  Esc: ocultar"), 16, 538, 488, 22, ACCENT, 1);
+    text(dc, &W::new(tr("Arriba y abajo: elegir  ·  Tab: pestaña  ·  Esc: ocultar", "Up and down: select  ·  Tab: next tab  ·  Esc: hide")), 16, 538, 488, 22, ACCENT, 1);
 
     BitBlt(screen, 0, 0, s(WIDTH), s(HEIGHT), dc, 0, 0, 0x00CC0020);
     SelectObject(dc, old_font);
@@ -224,7 +238,7 @@ pub unsafe fn key(vk: i32) -> bool {
         }
         0x0D | 0x20 => {
             if i == HOLD_ROW { CAPTURE = i; hotkeys(false) }
-            else if i >= EXTRA { OPT[i - EXTRA] ^= 1; save() }
+            else if i >= EXTRA { OPT[i - EXTRA] ^= 1; save(); crate::tray(1) }
             else if i == AUTO { V[AUTO] ^= 1; elevate::change() }
             else if i == ADMIN_ROW { ADMIN = !ADMIN; elevate::change() }
             else if i >= HOT && i < COUNT { CAPTURE = i; hotkeys(false) }

@@ -4,14 +4,17 @@ use crate::{config::*, elevate, ffi::*, ui::*};
 
 pub const QUIT: u32 = 0x8005;
 const W_: i32 = 520;
-const H_: i32 = 320;
+const H_: i32 = 340;
 static mut UNINSTALL: bool = false;
 static mut ROW: usize = 0;
 static mut OPTS: [bool; 3] = [false, false, true]; // inicio, administrador, escritorio
 
-fn rows() -> &'static [&'static str] {
-    if unsafe { UNINSTALL } { &["Desinstalar", "Cancelar"] }
-    else { &["Iniciar con Windows", "Iniciar como administrador", "Acceso directo en el escritorio", "Instalar", "Cancelar"] }
+unsafe fn rows() -> ([&'static str; 6], usize) {
+    if UNINSTALL { ([tr("Desinstalar", "Uninstall"), tr("Cancelar", "Cancel"), "", "", "", ""], 2) }
+    else {
+        ([tr("Iniciar con Windows", "Start with Windows"), tr("Iniciar como administrador", "Run as administrator"),
+          tr("Acceso directo en el escritorio", "Desktop shortcut"), "Idioma / Language", tr("Instalar", "Install"), tr("Cancelar", "Cancel")], 6)
+    }
 }
 
 /// Si corresponde instalar o desinstalar, lo atiende y devuelve true.
@@ -42,7 +45,7 @@ pub unsafe fn run() -> bool {
     let class = W::new("VelinSetupWnd");
     RegisterClassW(&WndClass { style: 0, proc_: wndproc, cls: 0, wnd: 0, inst, icon: LoadIconW(inst, 1), cursor: LoadCursorW(0, 32512), bg: 0, menu: core::ptr::null(), name: class.p() });
     let (w, h) = (s(W_), s(H_));
-    let win = CreateWindowExW(0, class.p(), W::new("Instalar Velin Mouse").p(), 0x90080000, (GetSystemMetrics(0) - w) / 2, (GetSystemMetrics(1) - h) / 2, w, h, 0, 0, inst, 0);
+    let win = CreateWindowExW(0, class.p(), W::new(tr("Instalar Velin Mouse", "Install Velin Mouse")).p(), 0x90080000, (GetSystemMetrics(0) - w) / 2, (GetSystemMetrics(1) - h) / 2, w, h, 0, 0, inst, 0);
     SetForegroundWindow(win);
     let mut msg: Msg = core::mem::zeroed();
     while GetMessageW(&mut msg, 0, 0, 0) > 0 { DispatchMessageW(&msg); }
@@ -50,7 +53,7 @@ pub unsafe fn run() -> bool {
 }
 
 unsafe extern "system" fn wndproc(h: H, m: u32, w: usize, l: isize) -> isize {
-    let count = rows().len();
+    let count = rows().1;
     match m {
         0x0F => paint(h),
         0x14 => return 1,
@@ -91,19 +94,20 @@ unsafe fn paint(h: H) {
     DrawIconEx(dc, s(16), s(10), icon, s(48), s(48), 0, 0, 3);
     text(dc, &W::new("Velin Mouse"), 76, 8, 400, 52, TEXT, 0);
     SelectObject(dc, body);
-    for (r, name) in rows().iter().enumerate() {
+    let (names, count) = rows();
+    for (r, name) in names[..count].iter().enumerate() {
         let y = 90 + r as i32 * 34;
         if r == ROW {
             fill(dc, 16, y, 488, 30, CTL);
             fill(dc, 16, y, 4, 30, ACCENT);
         }
         text(dc, &W::new(name), 30, y, 340, 30, TEXT, 0);
-        if !UNINSTALL && r < 3 {
+        if !UNINSTALL && r < 4 {
             fill(dc, 396, y + 4, 100, 22, PAPER);
-            text(dc, &W::new(if OPTS[r] { "Sí" } else { "No" }), 396, y + 4, 100, 22, DARK, 1);
+            text(dc, &W::new(if r == 3 { tr("Español", "English") } else if OPTS[r] { tr("Sí", "Yes") } else { "No" }), 396, y + 4, 100, 22, DARK, 1);
         }
     }
-    text(dc, &W::new("Arriba y abajo: elegir  ·  Enter: confirmar  ·  Esc: salir"), 16, H_ - 40, 488, 30, ACCENT, 1);
+    text(dc, &W::new(tr("Arriba y abajo: elegir  ·  Enter: confirmar  ·  Esc: salir", "Up and down: select  ·  Enter: confirm  ·  Esc: quit")), 16, H_ - 40, 488, 30, ACCENT, 1);
     SelectObject(dc, old);
     DeleteObject(title);
     DeleteObject(body);
@@ -111,12 +115,13 @@ unsafe fn paint(h: H) {
 }
 
 unsafe fn activate(h: H) {
-    let last = rows().len() - 1;
+    let last = rows().1 - 1;
     if ROW == last { PostQuitMessage(0) }
-    else if UNINSTALL { remove(); message(h, "Velin Mouse se desinstaló. Su configuración se conserva."); PostQuitMessage(0) }
+    else if UNINSTALL { remove(); message(h, tr("Velin Mouse se desinstaló. Su configuración se conserva.", "Velin Mouse was uninstalled. Your settings were kept.")); PostQuitMessage(0) }
     else if ROW < 3 { OPTS[ROW] = !OPTS[ROW] }
-    else if install() { message(h, "Velin Mouse se instaló correctamente."); launch(); PostQuitMessage(0) }
-    else { message(h, "No se pudo copiar. Cierre Velin Mouse (General, Salir) e intente de nuevo.") }
+    else if ROW == 3 { OPT[6] ^= 1 }
+    else if install() { message(h, tr("Velin Mouse se instaló correctamente.", "Velin Mouse was installed.")); launch(); PostQuitMessage(0) }
+    else { message(h, tr("No se pudo copiar. Cierre Velin Mouse (General, Salir) e intente de nuevo.", "Copy failed. Quit Velin Mouse (General, Quit) and try again.")) }
 }
 unsafe fn message(h: H, t: &str) { MessageBoxW(h, W::new(t).p(), W::new("Velin Mouse").p(), 0x40); }
 

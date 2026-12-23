@@ -42,6 +42,9 @@ Por seguridad, en ese caso conviene dejar el `.exe` en `Program Files`: otro pro
 `velin-mouse-setup.exe` instala en `Program Files`, con acceso en el menú Inicio. Se desinstala desde el panel de Windows.
 `velin-mouse.exe` sigue funcionando como versión portátil. Son el mismo programa: el nombre decide el modo.
 
+## Idioma
+Español o inglés. Se toma el de Windows y se cambia en *Extras*.
+
 ## Compilar
 Ver [docs/compilar.md](docs/compilar.md).
 

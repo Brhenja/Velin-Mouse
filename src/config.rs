@@ -20,8 +20,9 @@ const DEFAULTS: [i32; COUNT] = [
     0x49, 0x4A, 0x4B, 0x4C, 0x55, 0x4F, 0x59, 0x48, 0x4E, 0x4D, 0x10, 0x38, 0xBC, 0xBE, 0x50,
 ];
 // momentáneo, cuadrícula, pausa en pantalla completa, etiqueta, sonido, tecla momentánea
-const OPTS: [i32; 6] = [1, 1, 0, 1, 1, 0x20];
-pub static mut OPT: [i32; 6] = OPTS;
+const OPTS: [i32; 7] = [1, 1, 0, 1, 1, 0x20, 0]; // el último es el idioma: 1 = inglés
+pub unsafe fn tr<'a>(es: &'a str, en: &'a str) -> &'a str { if OPT[6] != 0 { en } else { es } }
+pub static mut OPT: [i32; 7] = OPTS;
 fn okey(i: usize) -> W { let mut k = W::new("o"); k.num(i as i32); k }
 pub static mut ADMIN: bool = false;
 pub static mut V: [i32; COUNT] = DEFAULTS;
@@ -66,7 +67,9 @@ pub unsafe fn load() -> bool {
         V[i] = if i < AUTO { v.clamp(range(i).0, range(i).1) } else { v & 0xFFF };
     }
     V[AUTO] = (V[AUTO] != 0 || autostart(None)) as i32;
-    for i in 0..6 { OPT[i] = GetPrivateProfileIntW(W::new("velin").p(), okey(i).p(), OPTS[i], f.p()) as i32 & 0xFF; }
+    // Sin elección guardada, se usa el idioma de Windows (0x0A = español).
+    let english = (GetUserDefaultUILanguage() & 0x3FF != 0x0A) as i32;
+    for i in 0..7 { OPT[i] = GetPrivateProfileIntW(W::new("velin").p(), okey(i).p(), if i == 6 { english } else { OPTS[i] }, f.p()) as i32 & 0xFF; }
     // La tecla momentánea no puede ser a la vez la de precisión.
     for a in [LEFT + 10, LEFT + ACTIONS + 10] {
         if OPT[0] != 0 && V[a] == OPT[5] { V[a] = 0x10 }
@@ -77,7 +80,7 @@ pub unsafe fn load() -> bool {
 pub unsafe fn save() {
     let f = path();
     WritePrivateProfileStringW(W::new("velin").p(), W::new("admin").p(), W::new(if ADMIN { "1" } else { "0" }).p(), f.p());
-    for i in 0..6 {
+    for i in 0..7 {
         let mut v = W::new("");
         v.num(OPT[i]);
         WritePrivateProfileStringW(W::new("velin").p(), okey(i).p(), v.p(), f.p());
@@ -91,7 +94,9 @@ pub unsafe fn save() {
 pub unsafe fn reset() {
     let auto = V[AUTO];
     V = DEFAULTS;
+    let language = OPT[6];
     OPT = OPTS;
+    OPT[6] = language;
     V[AUTO] = auto;
 }
 /// None consulta; Some(x) activa o desactiva. Usa HKCU: no requiere administrador.

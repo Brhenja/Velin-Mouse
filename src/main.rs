@@ -30,13 +30,13 @@ unsafe fn hotkeys(on: bool) {
         if on && RegisterHotKey(WIN, i, (v >> 8) as u32, (v & 0xFF) as u32) == 0 { failed = true }
     }
     if failed {
-        MessageBoxW(WIN, W::new("Algún atajo global está en uso por otro programa. Cámbielo en la configuración.").p(), W::new("Velin Mouse").p(), 0x30);
+        MessageBoxW(WIN, W::new(tr("Algún atajo global está en uso por otro programa. Cámbielo en la configuración.", "A global shortcut is used by another program. Change it in settings.")).p(), W::new("Velin Mouse").p(), 0x30);
     }
 }
 
 unsafe fn tray(op: u32) {
     let mut t = Tray { size: core::mem::size_of::<Tray>() as u32, hwnd: WIN, id: 1, flags: 7, msg: TRAY, icon: LoadIconW(GetModuleHandleW(core::ptr::null()), 2 + mouse::MODE), tip: [0; 64] };
-    let tip = W::new(["Velin Mouse: desactivado", "Velin Mouse: modo izquierdo", "Velin Mouse: modo derecho"][mouse::MODE]);
+    let tip = W::new([tr("Velin Mouse: desactivado", "Velin Mouse: off"), tr("Velin Mouse: modo izquierdo", "Velin Mouse: left mode"), tr("Velin Mouse: modo derecho", "Velin Mouse: right mode")][mouse::MODE]);
     t.tip[..tip.n].copy_from_slice(&tip.b[..tip.n]);
     Shell_NotifyIconW(op, &t);
 }
