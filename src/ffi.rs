@@ -115,3 +115,15 @@ pub type Hook = unsafe extern "system" fn(i32, usize, isize) -> isize;
     pub fn GetClassNameW(h: H, b: *mut u16, n: i32) -> i32;
 }
 #[link(name = "winmm")] extern "system" { pub fn PlaySoundW(data: *const u8, m: H, flags: u32) -> i32; }
+#[link(name = "kernel32")] extern "system" {
+    pub fn GetCommandLineW() -> *const u16;
+    pub fn CreateDirectoryW(p: *const u16, sec: usize) -> i32;
+    pub fn CopyFileW(from: *const u16, to: *const u16, fail: i32) -> i32;
+    pub fn Sleep(ms: u32);
+}
+#[link(name = "advapi32")] extern "system" { pub fn RegDeleteKeyW(k: H, s: *const u16) -> i32; }
+#[link(name = "shell32")] extern "system" { pub fn SHGetFolderPathW(h: H, csidl: i32, token: H, flags: u32, path: *mut u16) -> i32; }
+#[link(name = "ole32")] extern "system" {
+    pub fn CoInitialize(r: usize) -> i32;
+    pub fn CoCreateInstance(class: *const u8, outer: usize, ctx: u32, iid: *const u8, out: *mut H) -> i32;
+}

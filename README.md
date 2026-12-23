@@ -38,6 +38,10 @@ Se guarda en `%APPDATA%\VelinMouse.ini`.
 *Iniciar como administrador* permite controlar ventanas elevadas. Junto con *Iniciar con Windows* crea una tarea programada llamada `VelinMouse` (Vista+).
 Por seguridad, en ese caso conviene dejar el `.exe` en `Program Files`: otro programa no podrá reemplazarlo y heredar los permisos.
 
+## Instalar
+`velin-mouse-setup.exe` instala en `Program Files`, con acceso en el menú Inicio. Se desinstala desde el panel de Windows.
+`velin-mouse.exe` sigue funcionando como versión portátil. Son el mismo programa: el nombre decide el modo.
+
 ## Compilar
 Ver [docs/compilar.md](docs/compilar.md).
 

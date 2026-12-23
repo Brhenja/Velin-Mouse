@@ -7,6 +7,7 @@ mod config;
 mod elevate;
 mod ffi;
 mod mouse;
+mod setup;
 mod ui;
 use config::*;
 use ffi::*;
@@ -89,6 +90,7 @@ unsafe extern "system" fn wndproc(h: H, m: u32, w: usize, l: isize) -> isize {
         return 1 - (m == 0x0F) as isize;
     }
     match m {
+        setup::QUIT => PostQuitMessage(0),
         mouse::ACT => mouse::act(w, l != 0),
         mouse::HOLD => feedback(),
         0x312 => if w == 3 { show() } else { mode([1, 2, if mouse::MODE == 0 { mouse::LAST } else { 0 }][w]) }, // WM_HOTKEY
@@ -122,6 +124,7 @@ unsafe extern "system" fn wndproc(h: H, m: u32, w: usize, l: isize) -> isize {
 #[no_mangle]
 pub unsafe extern "system" fn WinMain(_: H, _: H, _: *const u8, _: i32) -> i32 {
     let class = W::new("VelinMouseWnd");
+    if setup::run() { return 0 }
     let first = load();
     let running = FindWindowW(class.p(), core::ptr::null());
     if ADMIN && !elevate::elevated() {

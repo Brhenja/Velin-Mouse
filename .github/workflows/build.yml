@@ -11,6 +11,7 @@ jobs:
       - uses: actions/checkout@v4
       - run: sudo apt-get update && sudo apt-get install -y cargo-1.97 rustc-1.97 rust-1.97-src gcc-mingw-w64-i686
       - run: ./build.sh
+      - run: cp target/i686-pc-windows-gnu/release/velin-mouse.exe velin-mouse-setup.exe
       - uses: actions/upload-artifact@v4
         with:
           name: velin-mouse
@@ -18,4 +19,4 @@ jobs:
       - if: startsWith(github.ref, 'refs/tags/v')
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release create "$GITHUB_REF_NAME" target/i686-pc-windows-gnu/release/velin-mouse.exe assets/OFL-*.txt --generate-notes
+        run: gh release create "$GITHUB_REF_NAME" target/i686-pc-windows-gnu/release/velin-mouse.exe velin-mouse-setup.exe assets/OFL-*.txt --generate-notes

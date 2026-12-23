@@ -5,12 +5,12 @@ const ADMIN_ROW: usize = COUNT + 2;
 const EXTRA: usize = COUNT + 3;
 const HOLD_ROW: usize = EXTRA + 5;
 
-const DARK: u32 = 0x2A1A0D;
-const BG: u32 = 0x3B2714;
-const CTL: u32 = 0x5A3D22;
-const TEXT: u32 = 0xF0E1C0;
-const PAPER: u32 = 0xE8D9B5;
-const ACCENT: u32 = 0xB98A4F;
+pub const DARK: u32 = 0x2A1A0D;
+pub const BG: u32 = 0x3B2714;
+pub const CTL: u32 = 0x5A3D22;
+pub const TEXT: u32 = 0xF0E1C0;
+pub const PAPER: u32 = 0xE8D9B5;
+pub const ACCENT: u32 = 0xB98A4F;
 pub const WIDTH: i32 = 520;
 pub const HEIGHT: i32 = 564;
 unsafe fn rows() -> usize { match TAB { 0 => 12, 3 => 6, _ => ACTIONS } }
@@ -73,17 +73,17 @@ unsafe fn value(i: usize) -> W {
 }
 
 fn rgb(c: u32) -> u32 { c.swap_bytes() >> 8 }
-unsafe fn fill(dc: H, x: i32, y: i32, w: i32, h: i32, c: u32) {
+pub unsafe fn fill(dc: H, x: i32, y: i32, w: i32, h: i32, c: u32) {
     let b = CreateSolidBrush(rgb(c));
     FillRect(dc, &Rect { l: s(x), t: s(y), r: s(x + w), b: s(y + h) }, b);
     DeleteObject(b);
 }
-unsafe fn text(dc: H, t: &W, x: i32, y: i32, w: i32, h: i32, c: u32, align: u32) {
+pub unsafe fn text(dc: H, t: &W, x: i32, y: i32, w: i32, h: i32, c: u32, align: u32) {
     SetTextColor(dc, rgb(c));
     let mut r = Rect { l: s(x), t: s(y), r: s(x + w), b: s(y + h) };
     DrawTextW(dc, t.p(), t.n as i32, &mut r, align | 0x824); // una línea, centrado vertical
 }
-unsafe fn font(face: &str, size: i32, weight: i32) -> H {
+pub unsafe fn font(face: &str, size: i32, weight: i32) -> H {
     CreateFontW(-s(size), 0, 0, 0, weight, 0, 0, 0, 1, 0, 0, 4, 0, W::new(face).p())
 }
 

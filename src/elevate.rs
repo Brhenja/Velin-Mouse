@@ -86,7 +86,7 @@ unsafe fn create_task() -> bool {
     ok
 }
 /// Ejecuta schtasks.exe del sistema, sin ventana, y espera el resultado.
-unsafe fn schtasks(args: W) -> bool {
+pub unsafe fn schtasks(args: W) -> bool {
     let mut app = W::new("");
     app.n = GetSystemDirectoryW(app.b.as_mut_ptr(), 260) as usize;
     app.s("\\schtasks.exe");
