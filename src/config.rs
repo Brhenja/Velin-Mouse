@@ -41,6 +41,7 @@ pub fn range(i: usize) -> (i32, i32) {
     match i { SENS => (1, 20), SPEED => (1, 80), ACCEL => (0, 20), _ => (1, 10) }
 }
 
+#[inline(never)]
 unsafe fn path() -> W {
     let mut w = W::new("");
     let n = GetEnvironmentVariableW(W::new("APPDATA").p(), w.b.as_mut_ptr(), 260) as usize;
@@ -60,6 +61,7 @@ fn key(mut i: usize) -> W {
 }
 
 /// Devuelve true en la primera ejecución.
+#[inline(never)]
 pub unsafe fn load() -> bool {
     let f = path();
     for i in 0..COUNT {
@@ -77,6 +79,7 @@ pub unsafe fn load() -> bool {
     ADMIN = GetPrivateProfileIntW(W::new("velin").p(), W::new("admin").p(), 0, f.p()) != 0;
     GetFileAttributesW(f.p()) == u32::MAX
 }
+#[inline(never)]
 pub unsafe fn save() {
     let f = path();
     WritePrivateProfileStringW(W::new("velin").p(), W::new("admin").p(), W::new(if ADMIN { "1" } else { "0" }).p(), f.p());
@@ -91,6 +94,7 @@ pub unsafe fn save() {
         WritePrivateProfileStringW(W::new("velin").p(), key(i).p(), v.p(), f.p());
     }
 }
+#[inline(never)]
 pub unsafe fn reset() {
     let auto = V[AUTO];
     V = DEFAULTS;
@@ -100,6 +104,7 @@ pub unsafe fn reset() {
     V[AUTO] = auto;
 }
 /// None consulta; Some(x) activa o desactiva. Usa HKCU: no requiere administrador.
+#[inline(never)]
 pub unsafe fn autostart(set: Option<bool>) -> bool {
     let mut k: H = 0;
     let sub = W::new("Software\\Microsoft\\Windows\\CurrentVersion\\Run");

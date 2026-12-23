@@ -128,3 +128,9 @@ pub type Hook = unsafe extern "system" fn(i32, usize, isize) -> isize;
     pub fn CoCreateInstance(class: *const u8, outer: usize, ctx: u32, iid: *const u8, out: *mut H) -> i32;
 }
 #[link(name = "kernel32")] extern "system" { pub fn GetUserDefaultUILanguage() -> u16; }
+#[link(name = "user32")] extern "system" {
+    pub fn CreatePopupMenu() -> H;
+    pub fn AppendMenuW(m: H, flags: u32, id: usize, text: *const u16) -> i32;
+    pub fn TrackPopupMenu(m: H, flags: u32, x: i32, y: i32, r: i32, h: H, rect: usize) -> i32;
+    pub fn DestroyMenu(m: H) -> i32;
+}

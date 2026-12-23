@@ -9,6 +9,7 @@ static mut UNINSTALL: bool = false;
 static mut ROW: usize = 0;
 static mut OPTS: [bool; 3] = [false, false, true]; // inicio, administrador, escritorio
 
+#[inline(never)]
 unsafe fn rows() -> ([&'static str; 6], usize) {
     if UNINSTALL { ([tr("Desinstalar", "Uninstall"), tr("Cancelar", "Cancel"), "", "", "", ""], 2) }
     else {
@@ -18,6 +19,7 @@ unsafe fn rows() -> ([&'static str; 6], usize) {
 }
 
 /// Si corresponde instalar o desinstalar, lo atiende y devuelve true.
+#[inline(never)]
 pub unsafe fn run() -> bool {
     let mut exe = [0u16; 260];
     let n = (GetModuleFileNameW(0, exe.as_mut_ptr(), 260) as usize).min(260);
@@ -81,6 +83,7 @@ unsafe extern "system" fn wndproc(h: H, m: u32, w: usize, l: isize) -> isize {
     0
 }
 
+#[inline(never)]
 unsafe fn paint(h: H) {
     let mut ps: Paint = core::mem::zeroed();
     let dc = BeginPaint(h, &mut ps);
@@ -114,6 +117,7 @@ unsafe fn paint(h: H) {
     EndPaint(h, &ps);
 }
 
+#[inline(never)]
 unsafe fn activate(h: H) {
     let last = rows().1 - 1;
     if ROW == last { PostQuitMessage(0) }
@@ -123,17 +127,24 @@ unsafe fn activate(h: H) {
     else if install() { message(h, tr("Velin Mouse se instaló correctamente.", "Velin Mouse was installed.")); launch(); PostQuitMessage(0) }
     else { message(h, tr("No se pudo copiar. Cierre Velin Mouse (General, Salir) e intente de nuevo.", "Copy failed. Quit Velin Mouse (General, Quit) and try again.")) }
 }
+#[inline(never)]
 unsafe fn message(h: H, t: &str) { MessageBoxW(h, W::new(t).p(), W::new("Velin Mouse").p(), 0x40); }
 
+#[inline(never)]
 unsafe fn join(mut w: W, tail: &str) -> W { w.s(tail); w }
+#[inline(never)]
 unsafe fn folder(csidl: i32) -> W {
     let mut w = W::new("");
     if SHGetFolderPathW(0, csidl, 0, 0, w.b.as_mut_ptr()) == 0 { while w.b[w.n] != 0 { w.n += 1 } }
     w
 }
+#[inline(never)]
 unsafe fn dir() -> W { join(folder(0x26), "\\Velin Mouse") } // Archivos de programa
+#[inline(never)]
 unsafe fn target() -> W { join(dir(), "\\velin-mouse.exe") }
+#[inline(never)]
 unsafe fn links() -> [W; 2] { [join(folder(0x17), "\\Velin Mouse.lnk"), join(folder(0x19), "\\Velin Mouse.lnk")] }
+#[inline(never)]
 unsafe fn quoted(path: &W, tail: &str) -> W {
     let mut q = W::new("\"");
     for &c in &path.b[..path.n] { q.push(c) }
@@ -141,6 +152,7 @@ unsafe fn quoted(path: &W, tail: &str) -> W {
     q.s(tail);
     q
 }
+#[inline(never)]
 unsafe fn close_app() {
     let running = FindWindowW(W::new("VelinMouseWnd").p(), core::ptr::null());
     if running != 0 { PostMessageW(running, QUIT, 0, 0); Sleep(800); }
@@ -148,6 +160,11 @@ unsafe fn close_app() {
 const KEY: &str = "Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\VelinMouse";
 fn hklm() -> H { 0x80000002u32 as i32 as H }
 
+#[inline(never)]
+unsafe fn reg(k: H, name: &str, v: W) {
+    RegSetValueExW(k, W::new(name).p(), 0, 1, v.p(), (v.n as u32 + 1) * 2);
+}
+#[inline(never)]
 unsafe fn install() -> bool {
     close_app();
     CreateDirectoryW(dir().p(), 0);
@@ -159,10 +176,11 @@ unsafe fn install() -> bool {
     if OPTS[2] { shortcut(&desktop) }
     let mut k: H = 0;
     if RegCreateKeyExW(hklm(), W::new(KEY).p(), 0, 0, 0, 0x2001F, 0, &mut k, 0) == 0 {
-        for (name, v) in [("DisplayName", W::new("Velin Mouse")), ("DisplayVersion", W::new("0.1.0")), ("Publisher", W::new("Brhenja")),
-            ("DisplayIcon", target()), ("UninstallString", quoted(&target(), " /uninstall"))] {
-            RegSetValueExW(k, W::new(name).p(), 0, 1, v.p(), (v.n as u32 + 1) * 2);
-        }
+        reg(k, "DisplayName", W::new("Velin Mouse"));
+        reg(k, "DisplayVersion", W::new("0.1.0"));
+        reg(k, "Publisher", W::new("Brhenja"));
+        reg(k, "DisplayIcon", target());
+        reg(k, "UninstallString", quoted(&target(), " /uninstall"));
         RegCloseKey(k);
     }
     // La app aplica estas opciones al arrancar, ya desde su carpeta definitiva.
@@ -173,9 +191,13 @@ unsafe fn install() -> bool {
     true
 }
 /// Se abre mediante el Explorador para que no herede los permisos del instalador.
+#[inline(never)]
 unsafe fn launch() {
     ShellExecuteW(0, core::ptr::null(), W::new("explorer.exe").p(), quoted(&target(), "").p(), core::ptr::null(), 1);
 }
+#[inline(never)]
+unsafe fn append(to: &mut W, part: &W) { for &u in &part.b[..part.n] { to.push(u) } }
+#[inline(never)]
 unsafe fn remove() {
     close_app();
     autostart(Some(false));
@@ -187,22 +209,20 @@ unsafe fn remove() {
     app.n = GetSystemDirectoryW(app.b.as_mut_ptr(), 260) as usize;
     app.s("\\cmd.exe");
     let mut c = W::new("cmd /c ping -n 4 127.0.0.1 >nul & del ");
-    for part in [quoted(&target(), " & rmdir "), quoted(&dir(), "")] {
-        for &u in &part.b[..part.n] { c.push(u) }
-    }
-    let mut start = [0u32; 17];
-    start[0] = 68;
-    let mut pi = [0 as H; 4];
-    CreateProcessW(app.p(), c.b.as_mut_ptr(), 0, 0, 0, 0x08000000, 0, 0, start.as_ptr(), pi.as_mut_ptr());
+    append(&mut c, &quoted(&target(), " & rmdir "));
+    append(&mut c, &quoted(&dir(), ""));
+    if let Some(process) = elevate::spawn(&app, &mut c) { CloseHandle(process); }
 }
 
 #[repr(C)] struct Guid(u32, u16, u16, [u8; 8]);
 const COM: [u8; 8] = [0xC0, 0, 0, 0, 0, 0, 0, 0x46];
+#[inline(never)]
 unsafe fn method<F: Copy>(obj: H, i: usize) -> F {
     let table = *(obj as *const *const usize);
     core::mem::transmute_copy(&*table.add(i))
 }
 /// Acceso directo .lnk mediante IShellLinkW (disponible desde XP).
+#[inline(never)]
 unsafe fn shortcut(path: &W) {
     type Set = unsafe extern "system" fn(H, *const u16) -> i32;
     type Query = unsafe extern "system" fn(H, *const Guid, *mut H) -> i32;

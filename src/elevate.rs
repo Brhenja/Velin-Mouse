@@ -4,21 +4,26 @@ use crate::{config::*, ffi::*};
 
 pub static mut MUTEX: H = 0;
 
+#[inline(never)]
 pub unsafe fn elevated() -> bool { IsUserAnAdmin() != 0 }
+#[inline(never)]
 pub unsafe fn lock() -> bool {
     MUTEX = CreateMutexW(0, 0, W::new("VelinMouseMutex").p());
     // 183: ya existe; 5: existe y pertenece a una instancia elevada.
     !matches!(GetLastError(), 183 | 5)
 }
+#[inline(never)]
 unsafe fn exe() -> W {
     let mut w = W::new("");
     w.n = (GetModuleFileNameW(0, w.b.as_mut_ptr(), 260) as usize).min(260);
     w
 }
+#[inline(never)]
 pub unsafe fn relaunch() -> bool {
     ShellExecuteW(0, W::new("runas").p(), exe().p(), core::ptr::null(), core::ptr::null(), 1) > 32
 }
 /// Aplica un cambio en "Iniciar con Windows" o "Iniciar como administrador".
+#[inline(never)]
 pub unsafe fn change() {
     save();
     if ADMIN && !elevated() {
@@ -31,6 +36,7 @@ pub unsafe fn change() {
     }
     sync();
 }
+#[inline(never)]
 pub unsafe fn sync() {
     let auto = V[AUTO] != 0;
     if auto && ADMIN && elevated() && create_task() {
@@ -40,22 +46,27 @@ pub unsafe fn sync() {
         autostart(Some(auto));
     }
 }
+#[inline(never)]
 unsafe fn env(name: &str) -> W {
     let mut w = W::new("");
     let n = GetEnvironmentVariableW(W::new(name).p(), w.b.as_mut_ptr(), 260) as usize;
     if n < 260 { w.n = n }
     w
 }
+#[inline(never)]
 unsafe fn put(f: H, t: &[u16]) {
     let mut n = 0;
     WriteFile(f, t.as_ptr() as *const u8, t.len() as u32 * 2, &mut n, 0);
 }
+#[inline(never)]
 unsafe fn text(f: H, s: &str) { for c in s.encode_utf16() { put(f, &[c]) } }
+#[inline(never)]
 unsafe fn escaped(f: H, w: &W) {
     for &c in &w.b[..w.n] {
         match c { 38 => text(f, "&amp;"), 60 => text(f, "&lt;"), _ => put(f, &[c]) }
     }
 }
+#[inline(never)]
 unsafe fn user(f: H) {
     text(f, "<UserId>");
     escaped(f, &env("USERDOMAIN"));
@@ -63,6 +74,7 @@ unsafe fn user(f: H) {
     escaped(f, &env("USERNAME"));
     text(f, "</UserId>");
 }
+#[inline(never)]
 unsafe fn create_task() -> bool {
     let mut path = env("APPDATA");
     path.s("\\VelinMouse-tarea.xml");
@@ -86,20 +98,27 @@ unsafe fn create_task() -> bool {
     ok
 }
 /// Ejecuta schtasks.exe del sistema, sin ventana, y espera el resultado.
+#[inline(never)]
 pub unsafe fn schtasks(args: W) -> bool {
     let mut app = W::new("");
     app.n = GetSystemDirectoryW(app.b.as_mut_ptr(), 260) as usize;
     app.s("\\schtasks.exe");
     let mut cmd = W::new("schtasks ");
     for &c in &args.b[..args.n] { cmd.push(c) }
+    let Some(process) = spawn(&app, &mut cmd) else { return false };
+    WaitForSingleObject(process, 10_000);
+    let mut code = 1;
+    GetExitCodeProcess(process, &mut code);
+    CloseHandle(process);
+    code == 0
+}
+/// Lanza un proceso sin ventana y devuelve su manejador.
+#[inline(never)]
+pub unsafe fn spawn(app: &W, cmd: &mut W) -> Option<H> {
     let mut start = [0u32; 17]; // STARTUPINFOW (32 bits)
     start[0] = 68;
     let mut pi = [0 as H; 4];
-    if CreateProcessW(app.p(), cmd.b.as_mut_ptr(), 0, 0, 0, 0x08000000, 0, 0, start.as_ptr(), pi.as_mut_ptr()) == 0 { return false }
-    WaitForSingleObject(pi[0], 10_000);
-    let mut code = 1;
-    GetExitCodeProcess(pi[0], &mut code);
-    CloseHandle(pi[0]);
+    if CreateProcessW(app.p(), cmd.b.as_mut_ptr(), 0, 0, 0, 0x08000000, 0, 0, start.as_ptr(), pi.as_mut_ptr()) == 0 { return None }
     CloseHandle(pi[1]);
-    code == 0
+    Some(pi[0])
 }

@@ -15,6 +15,7 @@ use ffi::*;
 static mut WIN: H = 0;
 static mut HOOK: H = 0;
 static mut TIP: H = 0; // indicador junto al cursor
+static mut SEEN: Point = Point { x: -1, y: -1 };
 static mut TASKBAR: u32 = 0;
 const SHOW: u32 = 0x8001;
 const TRAY: u32 = 0x8002;
@@ -22,6 +23,7 @@ const TRAY: u32 = 0x8002;
 #[panic_handler]
 fn panic(_: &core::panic::PanicInfo) -> ! { unsafe { ExitProcess(1) } }
 
+#[inline(never)]
 unsafe fn hotkeys(on: bool) {
     let mut failed = false;
     for i in 0..4 {
@@ -34,6 +36,7 @@ unsafe fn hotkeys(on: bool) {
     }
 }
 
+#[inline(never)]
 unsafe fn tray(op: u32) {
     let mut t = Tray { size: core::mem::size_of::<Tray>() as u32, hwnd: WIN, id: 1, flags: 7, msg: TRAY, icon: LoadIconW(GetModuleHandleW(core::ptr::null()), 2 + mouse::MODE), tip: [0; 64] };
     let tip = W::new([tr("Velin Mouse: desactivado", "Velin Mouse: off"), tr("Velin Mouse: modo izquierdo", "Velin Mouse: left mode"), tr("Velin Mouse: modo derecho", "Velin Mouse: right mode")][mouse::MODE]);
@@ -41,11 +44,13 @@ unsafe fn tray(op: u32) {
     Shell_NotifyIconW(op, &t);
 }
 
+#[inline(never)]
 unsafe fn hook() {
     if HOOK != 0 { UnhookWindowsHookEx(HOOK); }
     HOOK = SetWindowsHookExW(13, mouse::hook, GetModuleHandleW(core::ptr::null()), 0);
 }
 
+#[inline(never)]
 unsafe fn mode(m: usize) {
     let before = mouse::MODE;
     if m != 0 { mouse::LAST = m }
@@ -57,12 +62,14 @@ unsafe fn mode(m: usize) {
 }
 
 /// Bandeja, ventana, etiqueta y sonido según el modo actual.
+#[inline(never)]
 unsafe fn feedback() {
     let on = mouse::MODE != 0;
     tray(1);
     InvalidateRect(WIN, 0, 0);
     InvalidateRect(TIP, 0, 0);
     if on && OPT[3] != 0 {
+        SEEN.x = -1;
         SetTimer(WIN, 2, 30, 0);
         ShowWindow(TIP, 8);
     } else {
@@ -75,6 +82,7 @@ unsafe fn feedback() {
     }
 }
 
+#[inline(never)]
 unsafe fn show() {
     let tab = mouse::MODE;
     mode(0);
@@ -82,6 +90,27 @@ unsafe fn show() {
     ShowWindow(WIN, 5);
     SetForegroundWindow(WIN);
     SetFocus(WIN);
+}
+
+/// Menú del icono de la bandeja (clic derecho).
+#[inline(never)]
+unsafe fn menu() {
+    let m = CreatePopupMenu();
+    let toggle = if mouse::MODE == 0 { tr("Activar mouse", "Turn mouse on") } else { tr("Desactivar mouse", "Turn mouse off") };
+    for (id, label) in [(1, toggle), (2, tr("Abrir", "Open")), (3, tr("Cerrar", "Exit"))] {
+        AppendMenuW(m, 0, id, W::new(label).p());
+    }
+    let mut p = Point { x: 0, y: 0 };
+    GetCursorPos(&mut p);
+    SetForegroundWindow(WIN); // para que el menú se cierre al hacer clic fuera
+    let choice = TrackPopupMenu(m, 0x182, p.x, p.y, 0, WIN, 0);
+    DestroyMenu(m);
+    match choice {
+        1 => mode(if mouse::MODE == 0 { mouse::LAST } else { 0 }),
+        2 => show(),
+        3 => PostQuitMessage(0),
+        _ => {}
+    }
 }
 
 unsafe extern "system" fn wndproc(h: H, m: u32, w: usize, l: isize) -> isize {
@@ -97,7 +126,10 @@ unsafe extern "system" fn wndproc(h: H, m: u32, w: usize, l: isize) -> isize {
         0x113 => if w == 1 { mouse::tick() } else {
             let mut p = Point { x: 0, y: 0 };
             GetCursorPos(&mut p);
-            SetWindowPos(TIP, -1, p.x + 18, p.y + 18, 0, 0, 0x11);
+            if p.x != SEEN.x || p.y != SEEN.y {
+                SEEN = Point { x: p.x, y: p.y };
+                SetWindowPos(TIP, -1, p.x + 18, p.y + 18, 0, 0, 0x11);
+            }
         },
         0x2B1 if w == 7 => mouse::set_mode(mouse::MODE), // bloqueo de sesión: suelta todo
         0x10 => { ui::cancel(); ShowWindow(h, 0); } // cerrar = seguir en segundo plano
@@ -114,7 +146,7 @@ unsafe extern "system" fn wndproc(h: H, m: u32, w: usize, l: isize) -> isize {
         0x201 => ui::click((l & 0xFFFF) as i32, (l >> 16 & 0xFFFF) as i32),
         0x16 if w != 0 => mouse::set_mode(0),
         SHOW => show(),
-        TRAY => if l == 0x202 || l == 0x205 { show() },
+        TRAY => match l { 0x202 => show(), 0x205 => menu(), _ => {} },
         _ if m == TASKBAR => tray(0), // el Explorador se reinició
         _ => return DefWindowProcW(h, m, w, l),
     }

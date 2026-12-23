@@ -13,6 +13,7 @@ pub const PAPER: u32 = 0xE8D9B5;
 pub const ACCENT: u32 = 0xB98A4F;
 pub const WIDTH: i32 = 520;
 pub const HEIGHT: i32 = 564;
+#[inline(never)]
 unsafe fn rows() -> usize { match TAB { 0 => 12, 3 => 7, _ => ACTIONS } }
 
 pub static mut TAB: usize = 0;
@@ -21,6 +22,7 @@ static mut CAPTURE: usize = usize::MAX;
 pub static mut DPI: i32 = 96;
 
 /// Registra las fuentes incrustadas solo para este proceso (Windows 2000 o posterior).
+#[inline(never)]
 pub unsafe fn load_fonts() {
     for f in [&include_bytes!("../assets/title.ttf")[..], &include_bytes!("../assets/body.ttf")[..]] {
         let mut n = 0;
@@ -28,6 +30,7 @@ pub unsafe fn load_fonts() {
     }
 }
 pub unsafe fn s(v: i32) -> i32 { v * DPI / 96 }
+#[inline(never)]
 unsafe fn redraw() { InvalidateRect(crate::WIN, 0, 0); }
 
 fn item(r: usize) -> usize {
@@ -63,6 +66,7 @@ fn label(i: usize) -> &'static str {
     else { act[(i - LEFT) % ACTIONS] }
 }
 
+#[inline(never)]
 unsafe fn value(i: usize) -> W {
     let mut w = W::new("");
     if i == EXTRA + 1 && i != CAPTURE { w.s(if OPT[1] != 0 { "3 × 3" } else { tr("Mitades", "Halves") }) }
@@ -87,20 +91,24 @@ unsafe fn value(i: usize) -> W {
 }
 
 fn rgb(c: u32) -> u32 { c.swap_bytes() >> 8 }
+#[inline(never)]
 pub unsafe fn fill(dc: H, x: i32, y: i32, w: i32, h: i32, c: u32) {
     let b = CreateSolidBrush(rgb(c));
     FillRect(dc, &Rect { l: s(x), t: s(y), r: s(x + w), b: s(y + h) }, b);
     DeleteObject(b);
 }
+#[inline(never)]
 pub unsafe fn text(dc: H, t: &W, x: i32, y: i32, w: i32, h: i32, c: u32, align: u32) {
     SetTextColor(dc, rgb(c));
     let mut r = Rect { l: s(x), t: s(y), r: s(x + w), b: s(y + h) };
     DrawTextW(dc, t.p(), t.n as i32, &mut r, align | 0x824); // una línea, centrado vertical
 }
+#[inline(never)]
 pub unsafe fn font(face: &str, size: i32, weight: i32) -> H {
     CreateFontW(-s(size), 0, 0, 0, weight, 0, 0, 0, 1, 0, 0, 4, 0, W::new(face).p())
 }
 
+#[inline(never)]
 pub unsafe fn paint(h: H) {
     let mut ps: Paint = core::mem::zeroed();
     let screen = BeginPaint(h, &mut ps);
@@ -167,6 +175,7 @@ pub unsafe fn paint(h: H) {
 }
 
 /// Etiqueta junto al cursor: "I" (izquierda) o "D" (derecha).
+#[inline(never)]
 pub unsafe fn paint_tip(h: H) {
     let mut ps: Paint = core::mem::zeroed();
     let dc = BeginPaint(h, &mut ps);
@@ -182,11 +191,14 @@ pub unsafe fn paint_tip(h: H) {
 }
 
 /// Cancela una reasignación a medias y recupera los atajos.
+#[inline(never)]
 pub unsafe fn cancel() {
     if CAPTURE != usize::MAX { CAPTURE = usize::MAX; hotkeys(true); redraw() }
 }
+#[inline(never)]
 pub unsafe fn open(tab: usize) { TAB = tab; ROW = 0; redraw() }
 
+#[inline(never)]
 pub unsafe fn click(x: i32, y: i32) {
     let (x, y) = (x * 96 / DPI, y * 96 / DPI);
     if y < 68 && x >= 476 { cancel(); ShowWindow(crate::WIN, 0); return }
@@ -201,6 +213,7 @@ pub unsafe fn click(x: i32, y: i32) {
 }
 
 /// Devuelve true si la tecla queda consumida.
+#[inline(never)]
 pub unsafe fn key(vk: i32) -> bool {
     let i = item(ROW);
     if CAPTURE != usize::MAX {
