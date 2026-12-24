@@ -8,6 +8,9 @@ pub static mut LAST: usize = 1;
 static mut PENDING: u8 = 0; // 0 libre, 1 tecla pulsada, 2 modo momentáneo
 static mut SINCE: u32 = 0;
 static mut CELL: u32 = 0;
+static mut VKS: [u32; 16] = [0; 16]; // tecla física de cada acción pulsada
+static mut ALIVE: u32 = 0; // última señal de una tecla pulsada
+static mut OWNER: H = 0; // ventana activa al pulsar
 pub static mut MODE: usize = 0; // 0 apagado, 1 izquierda, 2 derecha
 static mut JUMP: bool = false;
 static mut AREA: Rect = Rect { l: 0, t: 0, r: 0, b: 0 };
@@ -32,7 +35,8 @@ pub unsafe fn set_mode(m: usize) {
 }
 
 pub unsafe extern "system" fn hook(code: i32, w: usize, l: isize) -> isize {
-    if code == 0 && ((OPT[2] != 0 && fullscreen()) || crate::extra::paused()) { return CallNextHookEx(0, code, w, l) }
+    if code == 0 && release(w, &*(l as *const Key)) { return 1 }
+    if code == 0 && (w == 0x100 || w == 0x104) && ((OPT[2] != 0 && fullscreen()) || crate::extra::paused()) { return CallNextHookEx(0, code, w, l) }
     if code == 0 && pre(w, &*(l as *const Key)) { return 1 }
     if code == 0 && MODE != 0 {
         let mut vk = *(l as *const u32) as i32;
@@ -43,15 +47,12 @@ pub unsafe extern "system" fn hook(code: i32, w: usize, l: isize) -> isize {
             let down = w == 0x100 || w == 0x104;
             // Con Ctrl, Alt o Win se respetan los atajos normales.
             let modified = [0x11, 0x12, 0x5B, 0x5C].iter().any(|&k| GetAsyncKeyState(k) < 0);
-            if down && HELD & bit != 0 { return 1; } // autorrepetición
             if down && !modified {
                 HELD |= bit;
+                VKS[a] = vk as u32;
+                ALIVE = GetTickCount();
+                OWNER = GetForegroundWindow();
                 PostMessageW(crate::WIN, ACT, a, 1);
-                return 1;
-            }
-            if !down && HELD & bit != 0 {
-                HELD &= !bit;
-                PostMessageW(crate::WIN, ACT, a, 0);
                 return 1;
             }
         }
@@ -66,6 +67,9 @@ unsafe fn center() {
 
 /// Temporizador: movimiento con aceleración y rueda.
 pub unsafe fn tick() {
+    // Freno de seguridad: Windows no entrega la tecla soltada si la ventana activa pasó a ser
+    // una de administrador. Una tecla mantenida se autorrepite; sin señales, se detiene.
+    if GetForegroundWindow() != OWNER || GetTickCount().wrapping_sub(ALIVE) > 4000 { HELD &= !MOVING }
     if HELD & MOVING == 0 {
         KillTimer(crate::WIN, 1);
         TICKS = 0;
@@ -134,6 +138,25 @@ pub unsafe fn act(a: usize, down: bool) {
 
 unsafe fn modified() -> bool { [0x11, 0x12, 0x5B, 0x5C].iter().any(|&k| GetAsyncKeyState(k) < 0) }
 unsafe fn send(vk: u32, scan: u32, up: bool) { keybd_event(vk as u8, scan as u8, if up { 2 } else { 0 }, OURS) }
+
+/// Soltar y autorrepetir teclas ya pulsadas, antes que cualquier otra regla
+/// (cuadrícula, pausa o pantalla completa), para que ninguna quede "pegada".
+unsafe fn release(w: usize, k: &Key) -> bool {
+    if k.extra == OURS { return false }
+    let vk = if (0xA0..=0xA5).contains(&k.vk) { 0x10 + (k.vk - 0xA0) / 2 } else { k.vk };
+    for a in 0..ACTIONS {
+        if HELD & (1 << a) != 0 && VKS[a] == vk {
+            if w == 0x100 || w == 0x104 {
+                ALIVE = GetTickCount();
+            } else {
+                HELD &= !(1 << a);
+                PostMessageW(crate::WIN, ACT, a, 0);
+            }
+            return true;
+        }
+    }
+    false
+}
 
 /// Modo momentáneo y cuadrícula. Devuelve true si la tecla queda consumida.
 unsafe fn pre(w: usize, k: &Key) -> bool {

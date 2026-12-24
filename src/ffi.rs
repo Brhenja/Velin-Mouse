@@ -143,3 +143,4 @@ pub type Hook = unsafe extern "system" fn(i32, usize, isize) -> isize;
     pub fn GetWindowThreadProcessId(h: H, pid: *mut u32) -> u32;
     pub fn EnumDisplayMonitors(dc: H, clip: usize, f: unsafe extern "system" fn(H, H, *const Rect, isize) -> i32, data: isize) -> i32;
 }
+#[link(name = "kernel32")] extern "system" { pub fn GetTickCount() -> u32; }
