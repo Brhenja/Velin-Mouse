@@ -4,6 +4,12 @@ use crate::{config::*, elevate, ffi::*, hotkeys, mouse};
 const ADMIN_ROW: usize = COUNT + 2;
 const EXTRA: usize = COUNT + 3;
 const HOLD_ROW: usize = EXTRA + 5;
+const DELAY_ROW: usize = EXTRA + 7;
+const PAUSE_ROW: usize = EXTRA + 8;
+const CLEAR_ROW: usize = EXTRA + 9;
+const GSIDE: usize = EXTRA + 10;
+const GKEY: usize = EXTRA + 11;
+static mut SIDE: usize = 0;
 
 pub const DARK: u32 = 0x2A1A0D;
 pub const BG: u32 = 0x3B2714;
@@ -14,7 +20,7 @@ pub const ACCENT: u32 = 0xB98A4F;
 pub const WIDTH: i32 = 520;
 pub const HEIGHT: i32 = 564;
 #[inline(never)]
-unsafe fn rows() -> usize { match TAB { 0 => 12, 3 => 7, _ => ACTIONS } }
+unsafe fn rows() -> usize { match TAB { 0 => 12, 3 => 10, 4 => 10, _ => ACTIONS } }
 
 pub static mut TAB: usize = 0;
 static mut ROW: usize = 0;
@@ -35,7 +41,12 @@ unsafe fn redraw() { InvalidateRect(crate::WIN, 0, 0); }
 
 fn item(r: usize) -> usize {
     unsafe {
-        match TAB { 0 => match r { 0..=4 => r, 5 => ADMIN_ROW, 6..=9 => r - 1, _ => COUNT + r - 10 }, 3 => EXTRA + r, t => LEFT + (t - 1) * ACTIONS + r }
+        match TAB {
+            0 => match r { 0..=4 => r, 5 => ADMIN_ROW, 6..=9 => r - 1, _ => COUNT + r - 10 },
+            3 => if r == 0 { GSIDE } else { GKEY + SIDE * 9 + r - 1 },
+            4 => EXTRA + r,
+            t => LEFT + (t - 1) * ACTIONS + r,
+        }
     }
 }
 
@@ -58,7 +69,16 @@ fn label(i: usize) -> &'static str {
     };
     let (admin, restore, quit) = if en { ("Run as administrator", "Restore defaults", "Quit Velin Mouse") }
         else { ("Iniciar como administrador", "Restaurar valores predeterminados", "Salir de Velin Mouse") };
-    if i >= EXTRA { extra[i - EXTRA] }
+    if i >= GKEY {
+        let cells: [&str; 9] = if en { ["Top left", "Top", "Top right", "Left", "Center", "Right", "Bottom left", "Bottom", "Bottom right"] }
+            else { ["Arriba izquierda", "Arriba", "Arriba derecha", "Izquierda", "Centro", "Derecha", "Abajo izquierda", "Abajo", "Abajo derecha"] };
+        cells[(i - GKEY) % 9]
+    }
+    else if i == GSIDE { if en { "Hand" } else { "Mano" } }
+    else if i == DELAY_ROW { if en { "Momentary delay" } else { "Espera del modo momentáneo" } }
+    else if i == PAUSE_ROW { if en { "Pause current program" } else { "Pausar programa actual" } }
+    else if i == CLEAR_ROW { if en { "Paused programs (Enter: clear)" } else { "Programas pausados (Enter: borrar)" } }
+    else if i >= EXTRA { extra[i - EXTRA] }
     else if i == ADMIN_ROW { admin }
     else if i == COUNT { restore }
     else if i > COUNT { quit }
@@ -67,26 +87,34 @@ fn label(i: usize) -> &'static str {
 }
 
 #[inline(never)]
+unsafe fn key_name(w: &mut W, v: i32) {
+    for (bit, m) in [(2, "Ctrl+"), (1, "Alt+"), (4, tr("Mayús+", "Shift+")), (8, "Win+")] {
+        if v >> 8 & bit != 0 { w.s(m) }
+    }
+    let vk = (v & 0xFF) as u32;
+    let ext = ((0x21..=0x2E).contains(&vk) || vk == 0x6F) as u32;
+    let mut b = [0u16; 32];
+    let n = GetKeyNameTextW((MapVirtualKeyW(vk, 0) << 16 | ext << 24) as i32, b.as_mut_ptr(), 32);
+    for &c in &b[..n as usize] { w.push(c) }
+}
+
+#[inline(never)]
 unsafe fn value(i: usize) -> W {
     let mut w = W::new("");
-    if i == EXTRA + 1 && i != CAPTURE { w.s(if OPT[1] != 0 { "3 × 3" } else { tr("Mitades", "Halves") }) }
-    else if i == EXTRA + 6 { w.s(tr("Español", "English")) }
-    else if i >= EXTRA && i < HOLD_ROW { w.s(if OPT[i - EXTRA] != 0 { tr("Sí", "Yes") } else { "No" }) }
-    else if i == ADMIN_ROW { w.s(if ADMIN { tr("Sí", "Yes") } else { "No" }) }
-    else if i == CAPTURE { w.s(tr("Pulse una tecla…", "Press a key…")) }
+    let yes = |on: bool| if on { tr("Sí", "Yes") } else { "No" };
+    if i == CAPTURE { w.s(tr("Pulse una tecla…", "Press a key…")) }
     else if i < AUTO { w.s("‹  "); w.num(V[i]); w.s("  ›") }
-    else if i == AUTO { w.s(if V[i] != 0 { tr("Sí", "Yes") } else { "No" }) }
-    else {
-        let v = if i == HOLD_ROW { OPT[5] } else { V[i] };
-        for (bit, m) in [(2, "Ctrl+"), (1, "Alt+"), (4, tr("Mayús+", "Shift+")), (8, "Win+")] {
-            if v >> 8 & bit != 0 { w.s(m) }
-        }
-        let vk = (v & 0xFF) as u32;
-        let ext = ((0x21..=0x2E).contains(&vk) || vk == 0x6F) as u32;
-        let mut b = [0u16; 32];
-        let n = GetKeyNameTextW((MapVirtualKeyW(vk, 0) << 16 | ext << 24) as i32, b.as_mut_ptr(), 32);
-        for &c in &b[..n as usize] { w.push(c) }
-    }
+    else if i == AUTO { w.s(yes(V[i] != 0)) }
+    else if i == ADMIN_ROW { w.s(yes(ADMIN)) }
+    else if i < COUNT { key_name(&mut w, V[i]) }
+    else if i >= GKEY { key_name(&mut w, GRID[i - GKEY]) }
+    else if i == GSIDE { w.s(if SIDE == 0 { tr("Izquierda", "Left") } else { tr("Derecha", "Right") }) }
+    else if i == CLEAR_ROW { w.num(crate::extra::count()) }
+    else if i == DELAY_ROW { w.s("‹  "); w.num(OPT[7] * 50); w.s(" ms  ›") }
+    else if i == HOLD_ROW || i == PAUSE_ROW { key_name(&mut w, OPT[i - EXTRA]) }
+    else if i == EXTRA + 1 { w.s(if OPT[1] != 0 { "3 × 3" } else { tr("Mitades", "Halves") }) }
+    else if i == EXTRA + 6 { w.s(tr("Español", "English")) }
+    else { w.s(yes(OPT[i - EXTRA] != 0)) }
     w
 }
 
@@ -136,11 +164,11 @@ pub unsafe fn paint(h: H) {
     }
     fill(dc, 480, 19, 28, 28, CTL);
     text(dc, &W::new("×"), 480, 19, 28, 28, TEXT, 1);
-    for (t, name) in ["General", tr("Mano izquierda", "Left hand"), tr("Mano derecha", "Right hand"), "Extras"].iter().enumerate() {
-        let x = 16 + t as i32 * 123;
+    for (t, name) in ["General", tr("Izquierda", "Left"), tr("Derecha", "Right"), tr("Cuadrícula", "Grid"), "Extras"].iter().enumerate() {
+        let x = 16 + t as i32 * 99;
         let on = t == TAB;
-        fill(dc, x, 80, 119, 30, if on { ACCENT } else { CTL });
-        text(dc, &W::new(name), x, 80, 119, 30, if on { DARK } else { TEXT }, 1);
+        fill(dc, x, 80, 93, 30, if on { ACCENT } else { CTL });
+        text(dc, &W::new(name), x, 80, 93, 30, if on { DARK } else { TEXT }, 1);
     }
     for r in 0..rows() {
         let (i, y, on) = (item(r), 118 + r as i32 * 26, r == ROW);
@@ -203,7 +231,7 @@ pub unsafe fn click(x: i32, y: i32) {
     let (x, y) = (x * 96 / DPI, y * 96 / DPI);
     if y < 68 && x >= 476 { cancel(); ShowWindow(crate::WIN, 0); return }
     if CAPTURE != usize::MAX { return }
-    if (80..110).contains(&y) { open(((x - 16) / 123).clamp(0, 3) as usize) }
+    if (80..110).contains(&y) { open(((x - 16) / 99).clamp(0, 4) as usize) }
     else if (118..118 + rows() as i32 * 26).contains(&y) {
         ROW = ((y - 118) / 26) as usize;
         let i = item(ROW);
@@ -217,25 +245,7 @@ pub unsafe fn click(x: i32, y: i32) {
 pub unsafe fn key(vk: i32) -> bool {
     let i = item(ROW);
     if CAPTURE != usize::MAX {
-        if vk != 0x1B && i == HOLD_ROW {
-            if matches!(vk, 0x11 | 0x12 | 0x5B | 0x5C) { return true }
-            OPT[5] = vk;
-            save();
-        } else if vk != 0x1B {
-            let hot = i < LEFT;
-            if matches!(vk, 0x11 | 0x12 | 0x5B | 0x5C) || (hot && vk == 0x10) { return true }
-            let mut v = vk;
-            if hot {
-                for (k, bit) in [(0x11, 2), (0x12, 1), (0x10, 4), (0x5B, 8), (0x5C, 8)] {
-                    if GetKeyState(k) < 0 { v |= bit << 8 }
-                }
-            }
-            let (a, n) = if hot { (HOT, 4) } else { (i - (i - LEFT) % ACTIONS, ACTIONS) };
-            // Sin modificador, un atajo secuestraría la tecla en todo el sistema.
-            if (hot && v < 0x100) || (a..a + n).any(|j| j != i && V[j] == v) { MessageBeep(0x30); return true }
-            V[i] = v;
-            save();
-        }
+        if vk != 0x1B && !capture(i, vk) { return true }
         cancel();
         return true;
     }
@@ -243,23 +253,56 @@ pub unsafe fn key(vk: i32) -> bool {
         0x1B => { ShowWindow(crate::WIN, 0); }
         0x26 => ROW = (ROW + rows() - 1) % rows(),
         0x28 => ROW = (ROW + 1) % rows(),
-        0x09 => open((TAB + if GetKeyState(0x10) < 0 { 3 } else { 1 }) % 4),
+        0x09 => open((TAB + if GetKeyState(0x10) < 0 { 4 } else { 1 }) % 5),
         0x25 | 0x27 if i < AUTO => {
             let (lo, hi) = range(i);
             V[i] = (V[i] + vk - 0x26).clamp(lo, hi);
             save();
         }
-        0x0D | 0x20 => {
-            if i == HOLD_ROW { CAPTURE = i; hotkeys(false) }
-            else if i >= EXTRA { OPT[i - EXTRA] ^= 1; save(); crate::tray(1) }
-            else if i == AUTO { V[AUTO] ^= 1; elevate::change() }
-            else if i == ADMIN_ROW { ADMIN = !ADMIN; elevate::change() }
-            else if i >= HOT && i < COUNT { CAPTURE = i; hotkeys(false) }
-            else if i == COUNT { reset(); save(); hotkeys(true) }
-            else if i > COUNT { PostQuitMessage(0) }
-        }
+        0x25 | 0x27 if i == DELAY_ROW => { OPT[7] = (OPT[7] + vk - 0x26).clamp(1, 10); save() }
+        0x25 | 0x27 if i == GSIDE => SIDE ^= 1,
+        0x0D | 0x20 => activate(i),
         _ => return false,
     }
     redraw();
+    true
+}
+#[inline(never)]
+unsafe fn activate(i: usize) {
+    if i == AUTO { V[AUTO] ^= 1; elevate::change() }
+    else if i == ADMIN_ROW { ADMIN = !ADMIN; elevate::change() }
+    else if (i >= HOT && i < COUNT) || i == HOLD_ROW || i == PAUSE_ROW || i >= GKEY { CAPTURE = i; hotkeys(false) }
+    else if i == COUNT { reset(); save(); hotkeys(true) }
+    else if i == COUNT + 1 { PostQuitMessage(0) }
+    else if i == GSIDE { SIDE ^= 1 }
+    else if i == CLEAR_ROW { crate::extra::clear() }
+    else if i == DELAY_ROW { OPT[7] = OPT[7] % 10 + 1; save() }
+    else if i >= EXTRA { OPT[i - EXTRA] ^= 1; save(); crate::tray(1) }
+}
+/// Guarda la tecla pulsada. Devuelve false si hay que seguir esperando.
+#[inline(never)]
+unsafe fn capture(i: usize, vk: i32) -> bool {
+    let hot = i < LEFT || i == PAUSE_ROW;
+    if matches!(vk, 0x11 | 0x12 | 0x5B | 0x5C) || (hot && vk == 0x10) { return false }
+    let mut v = vk;
+    if hot {
+        for (k, bit) in [(0x11, 2), (0x12, 1), (0x10, 4), (0x5B, 8), (0x5C, 8)] {
+            if GetKeyState(k) < 0 { v |= bit << 8 }
+        }
+        // Sin modificador, un atajo secuestraría la tecla en todo el sistema.
+        let used = (i != PAUSE_ROW && OPT[8] == v) || (HOT..HOT + 4).any(|j| j != i && V[j] == v);
+        if v < 0x100 || used { MessageBeep(0x30); return false }
+    }
+    if i == HOLD_ROW || i == PAUSE_ROW { OPT[i - EXTRA] = v }
+    else if i >= GKEY {
+        let n = i - GKEY;
+        if (n / 9 * 9..n / 9 * 9 + 9).any(|j| j != n && GRID[j] == v) { MessageBeep(0x30); return false }
+        GRID[n] = v;
+    } else {
+        let (a, len) = if hot { (HOT, 4) } else { (i - (i - LEFT) % ACTIONS, ACTIONS) };
+        if !hot && (a..a + len).any(|j| j != i && V[j] == v) { MessageBeep(0x30); return false }
+        V[i] = v;
+    }
+    save();
     true
 }

@@ -42,6 +42,11 @@ Por seguridad, en ese caso conviene dejar el `.exe` en `Program Files`: otro pro
 `velin-mouse-setup.exe` instala en `Program Files`, con acceso en el menú Inicio. Se desinstala desde el panel de Windows.
 `velin-mouse.exe` sigue funcionando como versión portátil. Son el mismo programa: el nombre decide el modo.
 
+## Más funciones
+- **Ctrl+4** pausa o reanuda Velin Mouse en el programa que está delante.
+- En modo mouse, **1, 2, 3** van a posiciones guardadas; con Precisión (Mayús) mantenida, las guardan.
+- **Tab** pasa al siguiente monitor.
+
 ## Idioma
 Español o inglés. Se toma el de Windows y se cambia en *Extras*.
 
@@ -56,3 +61,5 @@ Ver [docs/compilar.md](docs/compilar.md).
 Licencia MIT.
 
 Fuentes Cinzel y MedievalSharp bajo SIL Open Font License; ver `assets/`. `title.ttf` es Cinzel Bold recortada; `body.ttf` es un recorte de MedievalSharp renombrado "Velin Sharp", como exige su nombre reservado.
+
+[English](README.en.md)

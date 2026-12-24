@@ -20,9 +20,13 @@ const DEFAULTS: [i32; COUNT] = [
     0x49, 0x4A, 0x4B, 0x4C, 0x55, 0x4F, 0x59, 0x48, 0x4E, 0x4D, 0x10, 0x38, 0xBC, 0xBE, 0x50,
 ];
 // momentáneo, cuadrícula, pausa en pantalla completa, etiqueta, sonido, tecla momentánea
-const OPTS: [i32; 7] = [1, 1, 0, 1, 1, 0x20, 0]; // el último es el idioma: 1 = inglés
+// idioma, espera (x50 ms), atajo de pausa por programa
+const OPTS: [i32; 9] = [1, 1, 0, 1, 1, 0x20, 0, 3, CTRL | 0x34];
+const GRIDS: [i32; 18] = [0x51, 0x57, 0x45, 0x41, 0x53, 0x44, 0x5A, 0x58, 0x43, 0x55, 0x49, 0x4F, 0x4A, 0x4B, 0x4C, 0x4D, 0xBC, 0xBE];
+pub static mut GRID: [i32; 18] = GRIDS;
+fn gkey(i: usize) -> W { let mut k = W::new("g"); k.num(i as i32); k } // el último es el idioma: 1 = inglés
 pub unsafe fn tr<'a>(es: &'a str, en: &'a str) -> &'a str { if OPT[6] != 0 { en } else { es } }
-pub static mut OPT: [i32; 7] = OPTS;
+pub static mut OPT: [i32; 9] = OPTS;
 fn okey(i: usize) -> W { let mut k = W::new("o"); k.num(i as i32); k }
 pub static mut ADMIN: bool = false;
 pub static mut V: [i32; COUNT] = DEFAULTS;
@@ -42,7 +46,7 @@ pub fn range(i: usize) -> (i32, i32) {
 }
 
 #[inline(never)]
-unsafe fn path() -> W {
+pub unsafe fn path() -> W {
     let mut w = W::new("");
     let n = GetEnvironmentVariableW(W::new("APPDATA").p(), w.b.as_mut_ptr(), 260) as usize;
     if n < 260 { w.n = n; }
@@ -71,7 +75,10 @@ pub unsafe fn load() -> bool {
     V[AUTO] = (V[AUTO] != 0 || autostart(None)) as i32;
     // Sin elección guardada, se usa el idioma de Windows (0x0A = español).
     let english = (GetUserDefaultUILanguage() & 0x3FF != 0x0A) as i32;
-    for i in 0..7 { OPT[i] = GetPrivateProfileIntW(W::new("velin").p(), okey(i).p(), if i == 6 { english } else { OPTS[i] }, f.p()) as i32 & 0xFF; }
+    for i in 0..9 { OPT[i] = GetPrivateProfileIntW(W::new("velin").p(), okey(i).p(), if i == 6 { english } else { OPTS[i] }, f.p()) as i32 & 0xFFF; }
+    OPT[7] = OPT[7].clamp(1, 10);
+    for i in 0..18 { GRID[i] = GetPrivateProfileIntW(W::new("velin").p(), gkey(i).p(), GRIDS[i], f.p()) as i32 & 0xFF; }
+    crate::extra::load();
     // La tecla momentánea no puede ser a la vez la de precisión.
     for a in [LEFT + 10, LEFT + ACTIONS + 10] {
         if OPT[0] != 0 && V[a] == OPT[5] { V[a] = 0x10 }
@@ -83,7 +90,12 @@ pub unsafe fn load() -> bool {
 pub unsafe fn save() {
     let f = path();
     WritePrivateProfileStringW(W::new("velin").p(), W::new("admin").p(), W::new(if ADMIN { "1" } else { "0" }).p(), f.p());
-    for i in 0..7 {
+    for i in 0..18 {
+        let mut v = W::new("");
+        v.num(GRID[i]);
+        WritePrivateProfileStringW(W::new("velin").p(), gkey(i).p(), v.p(), f.p());
+    }
+    for i in 0..9 {
         let mut v = W::new("");
         v.num(OPT[i]);
         WritePrivateProfileStringW(W::new("velin").p(), okey(i).p(), v.p(), f.p());
@@ -101,6 +113,7 @@ pub unsafe fn reset() {
     let language = OPT[6];
     OPT = OPTS;
     OPT[6] = language;
+    GRID = GRIDS;
     V[AUTO] = auto;
 }
 /// None consulta; Some(x) activa o desactiva. Usa HKCU: no requiere administrador.

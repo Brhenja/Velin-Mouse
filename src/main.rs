@@ -5,6 +5,7 @@
 #![allow(static_mut_refs, unknown_lints)]
 mod config;
 mod elevate;
+mod extra;
 mod ffi;
 mod mouse;
 mod setup;
@@ -26,9 +27,9 @@ fn panic(_: &core::panic::PanicInfo) -> ! { unsafe { ExitProcess(1) } }
 #[inline(never)]
 unsafe fn hotkeys(on: bool) {
     let mut failed = false;
-    for i in 0..4 {
+    for i in 0..5 {
         UnregisterHotKey(WIN, i);
-        let v = V[HOT + i as usize];
+        let v = if i == 4 { OPT[8] } else { V[HOT + i as usize] };
         if on && RegisterHotKey(WIN, i, (v >> 8) as u32, (v & 0xFF) as u32) == 0 { failed = true }
     }
     if failed {
@@ -122,7 +123,7 @@ unsafe extern "system" fn wndproc(h: H, m: u32, w: usize, l: isize) -> isize {
         setup::QUIT => PostQuitMessage(0),
         mouse::ACT => mouse::act(w, l != 0),
         mouse::HOLD => feedback(),
-        0x312 => if w == 3 { show() } else { mode([1, 2, if mouse::MODE == 0 { mouse::LAST } else { 0 }][w]) }, // WM_HOTKEY
+        0x312 => if w == 4 { extra::toggle() } else if w == 3 { show() } else { mode([1, 2, if mouse::MODE == 0 { mouse::LAST } else { 0 }][w]) }, // WM_HOTKEY
         0x113 => if w == 1 { mouse::tick() } else {
             let mut p = Point { x: 0, y: 0 };
             GetCursorPos(&mut p);

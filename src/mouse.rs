@@ -4,7 +4,6 @@ use crate::{config::*, ffi::*};
 pub const ACT: u32 = 0x8003;
 pub const HOLD: u32 = 0x8004;
 const OURS: usize = 0x564D; // marca de las teclas que reenviamos
-const GRID: [[u32; 9]; 2] = [[0x51, 0x57, 0x45, 0x41, 0x53, 0x44, 0x5A, 0x58, 0x43], [0x55, 0x49, 0x4F, 0x4A, 0x4B, 0x4C, 0x4D, 0xBC, 0xBE]];
 pub static mut LAST: usize = 1;
 static mut PENDING: u8 = 0; // 0 libre, 1 tecla pulsada, 2 modo momentáneo
 static mut SINCE: u32 = 0;
@@ -33,7 +32,7 @@ pub unsafe fn set_mode(m: usize) {
 }
 
 pub unsafe extern "system" fn hook(code: i32, w: usize, l: isize) -> isize {
-    if code == 0 && OPT[2] != 0 && fullscreen() { return CallNextHookEx(0, code, w, l) }
+    if code == 0 && ((OPT[2] != 0 && fullscreen()) || crate::extra::paused()) { return CallNextHookEx(0, code, w, l) }
     if code == 0 && pre(w, &*(l as *const Key)) { return 1 }
     if code == 0 && MODE != 0 {
         let mut vk = *(l as *const u32) as i32;
@@ -159,7 +158,7 @@ unsafe fn pre(w: usize, k: &Key) -> bool {
         }
     } else if down && PENDING == 1 {
         let base = LEFT + (LAST - 1) * ACTIONS;
-        if k.time.wrapping_sub(SINCE) > 150 && V[base..base + ACTIONS].contains(&(vk as i32)) {
+        if k.time.wrapping_sub(SINCE) > OPT[7] as u32 * 50 && V[base..base + ACTIONS].contains(&(vk as i32)) {
             PENDING = 2;
             MODE = LAST;
             PostMessageW(crate::WIN, HOLD, 0, 0);
@@ -173,12 +172,18 @@ unsafe fn pre(w: usize, k: &Key) -> bool {
         }
     }
     if MODE != 0 && JUMP && OPT[1] != 0 && !modified() {
-        if let Some(c) = GRID[MODE - 1].iter().position(|&g| g == vk) {
+        if let Some(c) = GRID[(MODE - 1) * 9..MODE * 9].iter().position(|&g| g == vk as i32) {
             if !down { CELL = 0 } else if CELL != vk {
                 CELL = vk;
                 PostMessageW(crate::WIN, ACT, 100 + c, 1);
             }
             return true;
+        }
+    }
+    if MODE != 0 && !modified() {
+        let base = LEFT + (MODE - 1) * ACTIONS;
+        if !V[base..base + ACTIONS].contains(&(vk as i32)) {
+            return crate::extra::key(vk, down, HELD & (1 << 10) != 0); // 10 = precisión
         }
     }
     false

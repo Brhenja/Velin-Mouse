@@ -134,3 +134,12 @@ pub type Hook = unsafe extern "system" fn(i32, usize, isize) -> isize;
     pub fn TrackPopupMenu(m: H, flags: u32, x: i32, y: i32, r: i32, h: H, rect: usize) -> i32;
     pub fn DestroyMenu(m: H) -> i32;
 }
+#[link(name = "kernel32")] extern "system" {
+    pub fn GetPrivateProfileStringW(a: *const u16, k: *const u16, d: *const u16, out: *mut u16, n: u32, f: *const u16) -> u32;
+    pub fn OpenProcess(access: u32, inherit: i32, pid: u32) -> H;
+}
+#[link(name = "psapi")] extern "system" { pub fn GetProcessImageFileNameW(p: H, b: *mut u16, n: u32) -> u32; }
+#[link(name = "user32")] extern "system" {
+    pub fn GetWindowThreadProcessId(h: H, pid: *mut u32) -> u32;
+    pub fn EnumDisplayMonitors(dc: H, clip: usize, f: unsafe extern "system" fn(H, H, *const Rect, isize) -> i32, data: isize) -> i32;
+}
