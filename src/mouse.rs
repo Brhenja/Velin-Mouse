@@ -49,6 +49,8 @@ pub unsafe extern "system" fn hook(code: i32, w: usize, l: isize) -> isize {
             let modified = [0x11, 0x12, 0x5B, 0x5C].iter().any(|&k| GetAsyncKeyState(k) < 0);
             if down && !modified {
                 HELD |= bit;
+                // La dirección contraria cancela una que hubiera quedado pegada.
+                if a < 4 { HELD &= !(1 << ((a + 2) % 4)) }
                 VKS[a] = vk as u32;
                 ALIVE = GetTickCount();
                 OWNER = GetForegroundWindow();
@@ -69,7 +71,7 @@ unsafe fn center() {
 pub unsafe fn tick() {
     // Freno de seguridad: Windows no entrega la tecla soltada si la ventana activa pasó a ser
     // una de administrador. Una tecla mantenida se autorrepite; sin señales, se detiene.
-    if GetForegroundWindow() != OWNER || GetTickCount().wrapping_sub(ALIVE) > 4000 { HELD &= !MOVING }
+    if GetForegroundWindow() != OWNER || GetTickCount().wrapping_sub(ALIVE) > 1200 { HELD &= !MOVING }
     if HELD & MOVING == 0 {
         KillTimer(crate::WIN, 1);
         TICKS = 0;

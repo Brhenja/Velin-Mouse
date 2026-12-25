@@ -177,7 +177,7 @@ unsafe fn install() -> bool {
     let mut k: H = 0;
     if RegCreateKeyExW(hklm(), W::new(KEY).p(), 0, 0, 0, 0x2001F, 0, &mut k, 0) == 0 {
         reg(k, "DisplayName", W::new("Velin Mouse"));
-        reg(k, "DisplayVersion", W::new("0.1.0"));
+        reg(k, "DisplayVersion", W::new("0.1.2"));
         reg(k, "Publisher", W::new("Brhenja"));
         reg(k, "DisplayIcon", target());
         reg(k, "UninstallString", quoted(&target(), " /uninstall"));

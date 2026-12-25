@@ -101,6 +101,7 @@ unsafe fn menu() {
     for (id, label) in [(1, toggle), (2, tr("Abrir", "Open")), (3, tr("Cerrar", "Exit"))] {
         AppendMenuW(m, 0, id, W::new(label).p());
     }
+    AppendMenuW(m, 1, 0, W::new("Velin Mouse 0.1.2").p()); // versión, en gris
     let mut p = Point { x: 0, y: 0 };
     GetCursorPos(&mut p);
     SetForegroundWindow(WIN); // para que el menú se cierre al hacer clic fuera
